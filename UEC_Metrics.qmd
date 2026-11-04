@@ -152,6 +152,7 @@ df_ons <- readRDS(paste0(my_dir,"data/rds/UEC_Attendances_ONS_lkp.rds")) # 2024
 summary_df_avoidable <- readRDS(paste0(my_dir,"data/rds/Avoidable_UEC_Discharge.rds"))
 df_virtual_ward <- readRDS(paste0(my_dir,"data/rds/UEC_df_sql_virtual.rds"))
 df_ucr <- readRDS(paste0(my_dir,"data/rds/Actual_UEC_UCR_Events.rds"))
+df_cc_hour <- readRDS(paste0(my_dir,"data/rds/chief_complaint_hour.rds"))
 # df_avoidable_event <- readRDS(paste0(my_dir,"data/rds/Avoidable_UEC_Discharge_Events.rds"))
 
 metrics_data <- readRDS(paste0(my_dir,"data/rds/UEC_summary_boxes.rds"))
@@ -1301,49 +1302,6 @@ narr <- function(df) {
 
 # -------------------------------------------------------------------------------------------------------------------
 
-# SPC Data Function
-generate_spc_data <- function(flag_type, category) {
-  dft_hour_performance |> 
-    filter(Flag == flag_type, Wait_Category == category)
-}
-# AGE 
-generate_spc_age_data <- function(flag_type, category, ageband) {
-  dft_hour_performance |> 
-    filter(Flag == flag_type, Wait_Category == category, AgeBand == ageband)
-}
-
-# SPC All Function
-generate_spc_data_single <- function(flag, category){
-  plot_data |> 
-    ptd_spc(value_field = Percentage, date_field = Week, improvement_direction = "decrease") %>% 
-    ptd_create_ggplot(y_axis_label = "Percentage of Attendances", percentage_y_axis = TRUE) +
-    ggplot2::labs(
-      title = paste0(category, " Weekly ED Type 1 by ", flag),
-      subtitle = paste0("Percentages of attendances by length of stay (Last 26 Weeks)")) +
-    ggplot2::theme(plot.title = ggplot2::element_text(size = 14, face = "bold"),
-                   plot.subtitle = ggplot2::element_text(size = 10, color = "#555555"))
-}
-
-# SPC Facet Function - Stage 1
-generate_spc_data_facet <- function(facet_col){
-  plot_data |> 
-    ptd_spc(value_field = Percentage, date_field = Week, improvement_direction = "decrease", facet_field = {{ facet_col }})
-}
-# SPC Facet Function - Stage 2
-generate_spc_data_facet_plot <- function(flag, category, ageband){
-  df_facet |> 
-    ptd_create_ggplot(iconfixed_y_axis_multiple = FALSE, percentage_y_axis = TRUE, #icons_position = "top left",
-                      x_axis_breaks = "3 weeks",
-                      point_size = 3,
-                      y_axis_label = "Percentage of Attendances") +
-    ggplot2::labs(
-      title = paste0(category, " Weekly ED Type 1 by ", flag),
-      subtitle = paste0(ageband, " Percentages of attendances by length of stay (Last 26 Weeks)")) +
-    ggplot2::theme(plot.title = ggplot2::element_text(size = 14, face = "bold"),
-                   plot.subtitle = ggplot2::element_text(size = 10, color = "#555555"))
-}
-
-# -------------------------------------------------------------------------------------------------------------------
 
 # UCR 
 plot_ucr_summary <- function(r_group, p_yaxis) {
@@ -2434,7 +2392,7 @@ df_plot_avoid_low <- df_spot_low |>
   filter(DataType == "Avoid_Attendances_Avg_low") |> 
   mutate(AgeBand = factor(AgeBand, levels = c("0-18", "19-64", "65+")))
 
-# Build explicit hierarchical nodes for Plotly
+# Build explicit hierarchical nodes for Plotly`
 df_tree_av <- bind_rows(
   df_plot_avoid_low |> 
     group_by(AgeBand) |> 
@@ -2479,6 +2437,72 @@ plot_ly(
     ),
     margin = list(t = 40, b = 10, l = 10, r = 10)
   )
+
+```
+
+#### Avoidable Attendances || Chief Complaint (Injury) by Hour
+
+```{r}
+#| echo: false
+#| warning: false
+
+# Avoidable Attendances By Chief Complaint
+
+df_cc_hour |>
+  mutate(AgeBand = factor(AgeBand, levels = c("0-18", "19-64", "65+"))) |> 
+  filter(AgeBand == "0-18") |> # HERE !!
+  plot_ly(x = ~Hour, y = ~Total_Attendances, color = ~Grp, type = "bar",
+          text = ~paste(Grp, "<br>Total:", Total_Attendances),
+          textposition = "none"
+          ) |>
+  layout(
+    barmode = "stack",
+    title = list(text = "Chief Complaint || 0-18", x = 0.5),
+    yaxis = list(title = paste("Age: 0-18")),
+    xaxis = list(title = "Hour")
+    )
+
+```
+
+```{r}
+#| echo: false
+#| warning: false
+
+df_cc_hour |>
+  mutate(AgeBand = factor(AgeBand, levels = c("0-18", "19-64", "65+"))) |> 
+  filter(AgeBand == "19-64") |> # HERE !!
+  plot_ly(x = ~Hour, y = ~Total_Attendances, color = ~Grp, type = "bar",
+          text = ~paste(Grp, "<br>Total:", Total_Attendances),
+          textposition = "none"
+          ) |>
+  layout(
+    barmode = "stack",
+    title = list(text = "Chief Complaint || 19-64", x = 0.5),
+    yaxis = list(title = paste("Age: 19-64")),
+    xaxis = list(title = "Hour")
+    )
+
+```
+
+
+```{r}
+#| echo: false
+#| warning: false
+
+
+df_cc_hour |>
+  mutate(AgeBand = factor(AgeBand, levels = c("0-18", "19-64", "65+"))) |> 
+  filter(AgeBand == "65+") |> # HERE !!
+  plot_ly(x = ~Hour, y = ~Total_Attendances, color = ~Grp, type = "bar",
+          text = ~paste(Grp, "<br>Total:", Total_Attendances),
+          textposition = "none"
+          ) |>
+  layout(
+    barmode = "stack",
+    title = list(text = "Chief Complaint || 65+", x = 0.5),
+    yaxis = list(title = paste("Age: 65+")),
+    xaxis = list(title = "Hour")
+    )
 
 ```
 
@@ -3012,401 +3036,9 @@ p |>
 ```
 
 <small>*The estimated cost per Type 1 ED visit is based on a baseline average of £271.64. Further details are available under 'Data Context & Definitions' sourced from The King's Fund.*</small>
+
 :::
 
-## 4 & 12 Hour Performance
-
-:::::::: {.panel-tabset .nav-pills}
-### Region
-
-::: {.panel-tabset .nav-pills}
-### \< 4 Hours
-
-```{r}
-#| echo: false
-#| warning: false
-
-plot_data <- generate_spc_data("Region", "<4 Hours")
-generate_spc_data_single("Region", "[ Less Than 4 Hours ]")
-
-```
-
-### 4 - 12 Hours
-
-```{r}
-#| echo: false
-#| warning: false
-
-plot_data <- generate_spc_data("Region", "4-12 Hours")
-generate_spc_data_single("Region", "[ Between 4 & 12 Hours ]")
-
-```
-
-### \> 12 Hours
-
-```{r}
-#| echo: false
-#| warning: false
-
-plot_data <- generate_spc_data("Region", ">12 Hours")
-generate_spc_data_single("Region", "[ Greater Than 12 Hours ]")
-
-```
-:::
-
-### ICB
-
-::: {.panel-tabset .nav-pills}
-### \< 4 Hours
-
-```{r}
-#| echo: false
-#| warning: false
-#| fig-width: 12
-#| fig-height: 7
-#| fig-format: svg
-
-plot_data <- generate_spc_data("Stp", "<4 Hours")
-df_facet <- generate_spc_data_facet(Stp)
-generate_spc_data_facet_plot("ICB", "[ Less Than 4 Hours ]", "")
-commentary_01 <- paste0(narr(df_facet), " In Type 1", sep = "<br><br>")
-
-```
-
-`r commentary_01`
-
-### 4 - 12 Hours
-
-```{r}
-#| echo: false
-#| warning: false
-#| fig-height: 8
-#| fig-width: 10
-
-plot_data <- generate_spc_data("Stp", "4-12 Hours")
-df_facet <- generate_spc_data_facet(Stp)
-generate_spc_data_facet_plot("ICB", "[ Between 4 & 12 Hours ]", "")
-commentary_02 <- paste0(narr(df_facet), " In Type 1", sep = "<br><br>")
-
-```
-
-`r commentary_02`
-
-### \> 12 Hours
-
-```{r}
-#| echo: false
-#| warning: false
-#| fig-height: 8
-#| fig-width: 10
-
-plot_data <- generate_spc_data("Stp", ">12 Hours")
-df_facet <- generate_spc_data_facet(Stp)
-generate_spc_data_facet_plot("ICB", "[ Greater Than 12 Hours ]", "")
-commentary_03 <- paste0(narr(df_facet), " In Type 1", sep = "<br><br>")
-
-```
-
-`r commentary_03`
-:::
-
-### Age 0-18
-
-::: {.panel-tabset .nav-pills}
-### \< 4 Hours
-
-```{r}
-#| echo: false
-#| warning: false
-#| fig-height: 8
-#| fig-width: 10
-
-plot_data <- generate_spc_age_data("AgeBand", "<4 Hours", "0-18")
-df_facet <- generate_spc_data_facet(Stp)
-generate_spc_data_facet_plot("ICB", "[ Less Than 4 Hours ]", "[ Age Band 0-18 ]")
-commentary_04 <- paste0(narr(df_facet), " In Type 1", sep = "<br><br>")
-
-```
-
-`r commentary_04`
-
-### 4 - 12 Hours
-
-```{r}
-#| echo: false
-#| warning: false
-#| fig-height: 8
-#| fig-width: 10
-
-plot_data <- generate_spc_age_data("AgeBand", "4-12 Hours", "0-18")
-df_facet <- generate_spc_data_facet(Stp)
-generate_spc_data_facet_plot("ICB", "[ Between 4 & 12 Hours ]", "[ Age Band 0-18 ]")
-commentary_05 <- paste0(narr(df_facet), " In Type 1", sep = "<br><br>")
-
-```
-
-`r commentary_05`
-
-### \> 12 Hours
-
-```{r}
-#| echo: false
-#| warning: false
-#| fig-height: 8
-#| fig-width: 10
-
-plot_data <- generate_spc_age_data("AgeBand", ">12 Hours", "0-18")
-df_facet <- generate_spc_data_facet(Stp)
-generate_spc_data_facet_plot("ICB", "[ Greater Than 12 Hours ]", "[ Age Band 0-18 ]")
-commentary_06 <- paste0(narr(df_facet), " In Type 1", sep = "<br><br>")
-
-```
-
-`r commentary_06`
-:::
-
-### Age 19-64
-
-::: {.panel-tabset .nav-pills}
-### \< 4 Hours
-
-```{r}
-#| echo: false
-#| warning: false
-#| fig-height: 8
-#| fig-width: 10
-
-plot_data <- generate_spc_age_data("AgeBand", "<4 Hours", "19-64")
-df_facet <- generate_spc_data_facet(Stp)
-generate_spc_data_facet_plot("ICB", "[ Less Than 4 Hours ]", "[ Age Band 19-64 ]")
-commentary_07 <- paste0(narr(df_facet), " In Type 1", sep = "<br><br>")
-
-```
-
-`r commentary_07`
-
-### 4 - 12 Hours
-
-```{r}
-#| echo: false
-#| warning: false
-#| fig-height: 8
-#| fig-width: 10
-
-plot_data <- generate_spc_age_data("AgeBand", "4-12 Hours", "19-64")
-df_facet <- generate_spc_data_facet(Stp)
-generate_spc_data_facet_plot("ICB", "[ Between 4 & 12 Hours ]", "[ Age Band 19-64 ]")
-commentary_08 <- paste0(narr(df_facet), " In Type 1", sep = "<br><br>")
-
-```
-
-`r commentary_08`
-
-### \> 12 Hours
-
-```{r}
-#| echo: false
-#| warning: false
-#| fig-height: 8
-#| fig-width: 10
-
-plot_data <- generate_spc_age_data("AgeBand", ">12 Hours", "19-64")
-df_facet <- generate_spc_data_facet(Stp)
-generate_spc_data_facet_plot("ICB", "[ Greater Than 12 Hours ]", "[ Age Band 19-64 ]")
-commentary_09 <- paste0(narr(df_facet), " In Type 1", sep = "<br><br>")
-
-```
-
-`r commentary_09`
-:::
-
-### Age 65+
-
-::: {.panel-tabset .nav-pills}
-### \< 4 Hours
-
-```{r}
-#| echo: false
-#| warning: false
-#| fig-height: 8
-#| fig-width: 10
-
-plot_data <- generate_spc_age_data("AgeBand", "<4 Hours", "65+")
-df_facet <- generate_spc_data_facet(Stp)
-generate_spc_data_facet_plot("ICB", "[ Less Than 4 Hours ]", "[ Age Band 65+ ]")
-commentary_10 <- paste0(narr(df_facet), " In Type 1", sep = "<br><br>")
-
-```
-
-`r commentary_10`
-
-### 4 - 12 Hours
-
-```{r}
-#| echo: false
-#| warning: false
-#| fig-height: 8
-#| fig-width: 10
-
-plot_data <- generate_spc_age_data("AgeBand", "4-12 Hours", "65+")
-df_facet <- generate_spc_data_facet(Stp)
-generate_spc_data_facet_plot("ICB", "[ Between 4 & 12 Hours ]", "[ Age Band 65+ ]")
-commentary_11 <- paste0(narr(df_facet), " In Type 1", sep = "<br><br>")
-
-```
-
-`r commentary_11`
-
-### \> 12 Hours
-
-```{r}
-#| echo: false
-#| warning: false
-#| fig-height: 8
-#| fig-width: 10
-
-plot_data <- generate_spc_age_data("AgeBand", ">12 Hours", "65+")
-df_facet <- generate_spc_data_facet(Stp)
-generate_spc_data_facet_plot("ICB", "[ Greater Than 12 Hours ]", "[ Age Band 65+ ]")
-commentary_12 <- paste0(narr(df_facet), " In Type 1", sep = "<br><br>")
-
-```
-
-`r commentary_12`
-:::
-::::::::
-
-## Time Spent In ED Department
-
-::: {.panel-tabset .nav-pills}
-### Average Time
-
-```{r}
-#| echo: false
-#| warning: false
-
-plot_time_summary(df_clean, "Average Time Spent In ED by Attendance Outcome", "Minutes")
-
-```
-
-
-
-```{r}
-#| echo: false
-#| warning: false
-
-# Time 
-df_spot_time <- df_clean |> 
-  filter(Week >= (max_week_clean - lubridate::weeks(5)), !is.na(ChiefCompHigh), !is.na(AgeBand)) |> 
-  group_by(AgeBand) |> 
-  mutate(Grp = forcats::fct_lump_n(ChiefCompHigh, n = 5, other_level = "Other"),
-         Total_Age_Attendances = n()) |> 
-  group_by(AgeBand, Grp) |> 
-  summarise(Avg_Time = round(mean(DerEcDuration, na.rm = TRUE), 0),
-            Percentage = round(n() / first(Total_Age_Attendances), 3),
-            .groups = "drop_last") |> 
-  mutate(Rank = min_rank(desc(Avg_Time))) |> 
-  ungroup()|> 
-  filter(Grp != "Other") |> 
-  mutate(Week = max_week_clean)
-
-# Distinct
-df_colors <- df_spot_time |> 
-  distinct(Grp) |> 
-  mutate(color = custom_colors[1:n()])
-
-# Add Colours
-df_bar_data <- df_spot_time |> 
-  left_join(df_colors, by = "Grp")
-
-color_palette <- setNames(df_colors$color, df_colors$Grp)
-
-# Plot Function - Average Time
-create_sorted_bar_chart <- function(data_subset, age_band, show_leg = FALSE) {
-  data_sorted <- data_subset |> 
-    filter(AgeBand == age_band) |> 
-    arrange(desc(Avg_Time)) |> 
-    mutate(Grp = factor(Grp, levels = rev(Grp)))
-  
-  plot_ly(
-    data = data_sorted,
-    y = ~Grp,
-    x = ~Avg_Time,
-    color = ~Grp,
-    colors = color_palette,
-    type = "bar",
-    orientation = "h",
-    text = ~paste0(round(Percentage * 100, 1), "%"),
-    textposition = "inside",
-    insidetextfont = list(color = "#FFFFFF", size = 12),
-    hoverinfo = "x+y",
-    showlegend = show_leg
-  ) |> 
-    layout(
-      annotations = list(
-        x = 0.5, y = 1.05, text = paste0("<b>", age_band, " Years</b>"), 
-        showarrow = FALSE, xref = "paper", yref = "paper", font = list(size = 14)
-      ),
-      yaxis = list(title = ""),
-      xaxis = list(title = "")
-    )
-}
-
-# Generate 3 ordered bar plots
-p1 <- create_sorted_bar_chart(df_bar_data, "0-18", show_leg = TRUE)
-p2 <- create_sorted_bar_chart(df_bar_data, "19-64", show_leg = FALSE)
-p3 <- create_sorted_bar_chart(df_bar_data, "65+", show_leg = FALSE)
-
-# Combine into side-by-side horizontal bar subplots
-subplot(p1, p2, p3, nrows = 1, shareX = TRUE, shareY = FALSE, margin = 0.05) |> 
-  layout(
-    title = list(
-      text = paste0(
-        "<b>Average Time Spent In ED by Attendance Outcome By Age Band (Last 6 Weeks to ", format(max(df_spot_time$Week), "%d %b %Y"), 
-        ")</b><br><sup>Top 5 primary drivers calculated independently for each age demographic</sup>"
-      ),
-      x = 0,
-      font = list(family = "Arial, sans-serif", size = 16, color = "#212529")
-    ),
-    xaxis2 = list(title = "Average Time (Mins)"), 
-    showlegend = FALSE,
-    margin = list(l = 80, r = 10, t = 80, b = 60)
-  )
-
-
-```
-
-```{r Commentary 3}
-#| warning: false
-
-# Data 
-dfc3 <- df_clean |> 
-  filter(Week >= (max_week_clean - lubridate::weeks(5)), !is.na(ChiefCompHigh), !is.na(AgeBand)) |> 
-  group_by(AgeBand) |> 
-  mutate(Grp = forcats::fct_lump_n(ChiefCompHigh, n = 5, other_level = "Other"),
-         Total_Age_Attendances = n()) |> 
-  group_by(AgeBand, Grp) |> 
-  summarise(Avg_Time = round(mean(DerEcDuration, na.rm = TRUE), 0),
-            Percentage = round(n() / first(Total_Age_Attendances), 3),
-            .groups = "drop_last") |> 
-  mutate(Rank = min_rank(desc(Avg_Time))) |> 
-  ungroup()|> 
-  filter(Grp != "Other") 
-
-# Strings for Each Demography
-commentary_0_18  <- generate_age_commentary_time(dfc3, "0-18")
-commentary_19_64 <- generate_age_commentary_time(dfc3, "19-64")
-commentary_65_plus <- generate_age_commentary_time(dfc3, "65+")
-
-# Combine
-commentary_summary3 <- paste(commentary_0_18, commentary_19_64, commentary_65_plus, sep = "<br><br>")
-
-```
-
-`r commentary_summary3`
-
-*The "Other" category aggregates a wide variety of low-volume chief complaints and individual clinical outliers ; while its cumulative total forms a significant percentage of overall ED attendance, no single driver within it holds individual operational significance. (Currently hidden from view)*
-:::
 
 ## Virtual Wards
 

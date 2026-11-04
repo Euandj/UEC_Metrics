@@ -75,6 +75,7 @@ if(run_read_rds){
   df_avoidable_event <- readRDS(paste0(my_dir,"data/rds/Avoidable_UEC_Discharge_Events.rds"))
   df_virtual_ward <- readRDS(paste0(my_dir,"data/rds/UEC_df_sql_virtual.rds"))
   df_ucr <- readRDS(paste0(my_dir,"data/rds/Actual_UEC_UCR_Events.rds"))
+  df_cc_hour <- readRDS(paste0(my_dir,"data/rds/chief_complaint_hour.rds"))
   
 } else {
   cat(crayon::green("✔ SQL Running !"))
@@ -174,13 +175,6 @@ AND EC.Der_Dupe_Flag = 0
   clean_names("upper_camel")
 
 # -------------------------------------------------------------------------------------------------------
-
-df_sql |> 
-  mutate(Hour = hour(ArrivalDateTime)) |> 
-  select(ArrivalDateTime, Hour) |> 
-  filter(Hour == 0)
-  distinct(Hour) |> 
-  arrange(Hour)
 
 # Message
 cat(crayon::green("✔ SQL Success!"))
@@ -492,6 +486,29 @@ if(nrow(df_spot_low) >10){
   cat(crayon::red("Error: Spot_Week_UEC_low -  Failed."), "\n")
 }
 
+# By Hour  || Injury
+
+df_cc_hour <- df_avoidable_event |> 
+  filter(isAvoidable == TRUE) |> 
+  filter(ChiefCompHigh == "Injury") |>
+  filter(Week >= (max_week_clean - weeks(5)), !is.na(ChiefCompHigh), !is.na(ChiefCompLow), !is.na(AgeBand)) |> 
+  group_by(Hour, AgeBand, Grp = ChiefCompLow) |> 
+  summarise(Total_Attendances = n(), .groups = "drop") |> 
+  group_by(AgeBand) |>
+  mutate(Pct_Total = Total_Attendances / sum(Total_Attendances) * 100) |>
+  mutate(Rank = min_rank(desc(Total_Attendances))) |> 
+  ungroup()
+
+# Save 
+if(nrow(df_cc_hour) >10){
+  saveRDS(df_cc_hour, paste0(my_dir,"data/rds/chief_complaint_hour.rds"))
+  # Message
+  cat(crayon::green("✔ chief_complaint_hour -  Success!"))
+} else {
+  # Message
+  cat(crayon::red("Error: chief_complaint_hour -  Failed."), "\n")
+}
+
 # -------------------------------------------------------------------------------------------------------
 
 # Summary Values - ACTUALS (Validation)
@@ -788,10 +805,16 @@ df_clean |>
   arrange(desc(ArrivalDate)) |> 
   ggplot(aes(x = Trust, y = vol, fill = fct_rev(factor(ArrivalDate)))) +
   geom_col(color = "white", linewidth = 0.3) +
-  scale_fill_viridis_d(option = "mako", direction = -1, guide = guide_legend(reverse = FALSE)) +
+  scale_fill_viridis_d(option = "mako", direction = 1, guide = guide_legend(reverse = FALSE)) +
   coord_flip() +
   labs(x = "Organisation", y = "Volume", title = "QA Checks :: Arrival Date Volumes (Last 7 Days)", fill = "Week") +
   theme_minimal()
+
+df_clean |> 
+  filter(ArrivalDate >= sort(unique(df_clean$ArrivalDate), decreasing = TRUE)[7]) |> 
+  group_by(ArrivalDate) |> 
+  summarise(vol = n(), .groups = "drop") |> 
+  arrange(desc(ArrivalDate))
 
 # -------------------------------------------------------------------------------------------------------
 
