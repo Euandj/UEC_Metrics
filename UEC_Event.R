@@ -359,7 +359,8 @@ df_inv <- df_clean |>
   separate_wider_delim(Investigation,  
                        delim = ",", 
                        names = c(paste0('Investigation_',cols)),
-                       too_few = 'align_start')
+                       too_few = 'align_start', 
+                       too_many = "drop")
 
 
 ### Treatment
@@ -369,7 +370,8 @@ df_treat <- df_inv |>
   separate_wider_delim(Treatment,  
                        delim = ",", 
                        names = c(paste0('Treatment_',cols2)),
-                       too_few = 'align_start')
+                       too_few = 'align_start',
+                       too_many = "drop")
 
 
 ## all columns for the look up need to be strings. which they appear to be.
