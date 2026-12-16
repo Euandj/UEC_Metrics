@@ -10,7 +10,7 @@ execute:
 format:
   html:
     toc: true
-    number-sections: false
+    number-sections: true
     toc-location: left
     toc-title: Contents
     toc-depth: 3
@@ -45,8 +45,6 @@ cat(sprintf("---\ntitle: \"SW Winter UEC 'Type 1' (Week Ending %s)\"\n---\n", fo
 <img src="C:/Users/euan.ives/Desktop/R Stuff/www/logo.png" width="45" height="35" style="position:absolute;top:10px;right:5px;"/>
 
 ```{r setup}
-#| echo: false
-#| warning: false
 
 library(quarto)
 library(ggplot2)
@@ -54,7 +52,6 @@ library(tidyverse)
 library(DT)
 library(janitor)
 library(plotly)
-library(DT)
 library(readr)
 library(gt)
 library(bslib)
@@ -76,7 +73,7 @@ my_dir <- "C:/Users/euan.ives/Desktop/R Stuff/"
 
 my_ucr_referrals <- c("All Referrals", "2hr referral", "Non 2hr referral")
 
-age_palette <- c("0-18" = "#087558", "19-64" = "#E69F00", "65+" = "#3DB4F5")
+age_palette <- c("0-18" = "#087558", "19-64" = "#E69F00", "65-74" = "#ECE354", "75+" = "#3DB4F5")
 
 custom_colors <- c("#005EB8", "#00A499", "#41B6E6", "#D85B53", "#ED8B00", "#8A1538", "#ECE354", "#EE9F00", "#330072")
 
@@ -163,7 +160,6 @@ max_week_clean <- max(df_clean$Week, na.rm = TRUE)
 ```
 
 ```{r box updates}
-#| warning: false
 
 # # Boxes 
 
@@ -232,12 +228,12 @@ create_dynamic_value_box <- function(metric_name, current_val, target_val, prev_
 
 ```{r functions}
 
-# Policy change annotation
+# UEC Recovery Program Launch annotation
 policy_annotation <- list(
   x = "2026-09-01",
   y = 1,
   yref = "paper",
-  text = "Policy Change<br>(1st Sep 2026)",
+  text = "UEC Recovery Program Launch<br>(1st Sep 2026)",
   showarrow = FALSE,
   xanchor = "left",
   yanchor = "top",
@@ -1725,7 +1721,7 @@ bslib::layout_column_wrap(
 
 This weekly report tracks Urgent and Emergency Care (UEC) Priority 1 metrics across ICB and site levels to support winter resilience and align with NHS strategic goals of shifting care from hospital to community. Using ECDS and ONS data, it monitors age-stratified attendance rates (per 100,000) and quantifies avoidable Type 1 ED presentations by chief complaint, and GP practice.
 
-By tracking 4-hour performance, 12-hour wait times, and total dwell time—with a dedicated focus on the frail elderly (65+)—the report evaluates operational throughput and models potential capacity achieved by directing non-urgent care to local primary services.
+By tracking 4-hour performance, 12-hour wait times, and total dwell time—with a dedicated focus on the frail elderly (75+)—the report evaluates operational throughput and models potential capacity achieved by directing non-urgent care to local primary services.
 :::
 
 ::: {.callout-note collapse="true" style="background-color: #f0fff4; border-left-color: green;"}
@@ -1751,7 +1747,7 @@ By tracking 4-hour performance, 12-hour wait times, and total dwell time—with 
 #| echo: false
 #| warning: false
 
-plot_attendance_summary(summary_df, "Total Volume Of Attendances by View", "Conversion Rate (%)")
+plot_attendance_summary(summary_df, "Total Volume Of Attendances by View", "Attendances")
 
 ```
 
@@ -1814,7 +1810,7 @@ create_sorted_bar_chart <- function(data_subset, age_band, show_leg = FALSE) {
 # Generate 3 ordered bar plots
 p1 <- create_sorted_bar_chart(df_bar_data, "0-18", show_leg = TRUE)
 p2 <- create_sorted_bar_chart(df_bar_data, "19-64", show_leg = FALSE)
-p3 <- create_sorted_bar_chart(df_bar_data, "65+", show_leg = FALSE)
+p3 <- create_sorted_bar_chart(df_bar_data, "75+", show_leg = FALSE)
 
 # Combine into side-by-side horizontal bar subplots
 subplot(p1, p2, p3, nrows = 1, shareX = TRUE, shareY = FALSE, margin = 0.05) |> 
@@ -1844,10 +1840,10 @@ dfc2 <- df_spot |>
 # Strings for Each Demography
 commentary_0_18  <- generate_age_commentary(dfc2, "0-18")
 commentary_19_64 <- generate_age_commentary(dfc2, "19-64")
-commentary_65_plus <- generate_age_commentary(dfc2, "65+")
+commentary_75_plus <- generate_age_commentary(dfc2, "75+")
 
 # Combine
-commentary_summary2 <- paste(commentary_0_18, commentary_19_64, commentary_65_plus, sep = "<br><br>")
+commentary_summary2 <- paste(commentary_0_18, commentary_19_64, commentary_75_plus, sep = "<br><br>")
 
 ```
 
@@ -1867,7 +1863,7 @@ commentary_summary2 <- paste(commentary_0_18, commentary_19_64, commentary_65_pl
 df_plot_spot_low <- df_spot_low |>
   filter(Grp != "Other") |> 
   filter(DataType == "Attendances_Avg_lwo") |> 
-  mutate(AgeBand = factor(AgeBand, levels = c("0-18", "19-64", "65+")))
+  mutate(AgeBand = factor(AgeBand, levels = c("0-18", "19-64", "65-74", "75+")))
 
 # Build explicit hierarchical nodes for Plotly
 df_tree <- bind_rows(
@@ -1925,7 +1921,7 @@ plot_ly(
 #| echo: false
 #| warning: false
 
-plot_conversion_rate("Conversion Rate by View", "Attendances")
+plot_conversion_rate("Conversion Rate by View",  "Conversion Rate (%)")
 
 ```
 
@@ -1937,7 +1933,7 @@ plot_conversion_rate("Conversion Rate by View", "Attendances")
 #| echo: false
 #| warning: false
 
-plot_ambulance_conversion_rate("Percentage of Ambulance Arrivals Discharged Home", "Attendances")
+plot_ambulance_conversion_rate("Percentage of Ambulance Arrivals Discharged Home", "Ambulance Arrivals (%)")
 
 ```
 
@@ -2030,8 +2026,7 @@ df_summary_age_rate |>
   geom_line(linewidth = 0.8) +
   geom_point(size = 1.5) +
   facet_wrap(~ ICB, ncol = 3, scales = "fixed") +
-  scale_color_manual(
-    values = c("0-18"  = "#2b83ba", "19-64" = "#fdae61", "65+"   = "#d7191c")) +
+  scale_color_manual(values = age_palette) +
   scale_y_continuous(
     labels = comma_format()
   ) +
@@ -2215,7 +2210,7 @@ leaflet(map_data, options = leafletOptions(
 #| warning: false
 
 summary_df |>
-  group_by(ProviderCode, Trust, Stp, AgeBand) |>
+  group_by(Week,ProviderCode, Trust, Stp, AgeBand) |>
   summarise(
     Total_4Hours = sum(`4Hours`, na.rm = TRUE),
     Total_4_12Hours = sum(`4-12Hours`, na.rm = TRUE),
@@ -2255,12 +2250,13 @@ summary_df |>
     )
   ) |>
   formatCurrency(
-    columns = 5:8,
+    columns = 6:9,
     currency = "",
     interval = 3,
     mark = ",",
     digits = 0
-  )
+  ) |> 
+  formatDate("Week",  method = 'toLocaleDateString', params = list('fr-FR'))
 
 ```
 :::
@@ -2338,7 +2334,7 @@ create_sorted_bar_chart <- function(data_subset, age_band, show_leg = FALSE) {
 # Generate 3 ordered bar plots
 p1 <- create_sorted_bar_chart(df_bar_data, "0-18", show_leg = TRUE)
 p2 <- create_sorted_bar_chart(df_bar_data, "19-64", show_leg = FALSE)
-p3 <- create_sorted_bar_chart(df_bar_data, "65+", show_leg = FALSE)
+p3 <- create_sorted_bar_chart(df_bar_data, "75+", show_leg = FALSE)
 
 # Combine into side-by-side horizontal bar subplots
 subplot(p1, p2, p3, nrows = 1, shareX = TRUE, shareY = FALSE, margin = 0.05) |> 
@@ -2368,10 +2364,10 @@ dfc1 <- df_spot |>
 # Strings for Each Demography
 commentary_0_18  <- generate_age_commentary(dfc1, "0-18")
 commentary_19_64 <- generate_age_commentary(dfc1, "19-64")
-commentary_65_plus <- generate_age_commentary(dfc1, "65+")
+commentary_75_plus <- generate_age_commentary(dfc1, "75+")
 
 # Combine
-commentary_summary <- paste(commentary_0_18, commentary_19_64, commentary_65_plus, sep = "<br><br>")
+commentary_summary <- paste(commentary_0_18, commentary_19_64, commentary_75_plus, sep = "<br><br>")
 
 ```
 
@@ -2390,7 +2386,7 @@ commentary_summary <- paste(commentary_0_18, commentary_19_64, commentary_65_plu
 df_plot_avoid_low <- df_spot_low |>
    filter(Grp != "Other") |> 
   filter(DataType == "Avoid_Attendances_Avg_low") |> 
-  mutate(AgeBand = factor(AgeBand, levels = c("0-18", "19-64", "65+")))
+  mutate(AgeBand = factor(AgeBand, levels = c("0-18", "19-64", "65-74", "75+")))
 
 # Build explicit hierarchical nodes for Plotly`
 df_tree_av <- bind_rows(
@@ -2449,7 +2445,7 @@ plot_ly(
 # Avoidable Attendances By Chief Complaint
 
 df_cc_hour |>
-  mutate(AgeBand = factor(AgeBand, levels = c("0-18", "19-64", "65+"))) |> 
+  mutate(AgeBand = factor(AgeBand, levels = c("0-18", "19-64", "65-74", "75+"))) |> 
   filter(AgeBand == "0-18") |> # HERE !!
   plot_ly(x = ~Hour, y = ~Total_Attendances, color = ~Grp, type = "bar",
           text = ~paste(Grp, "<br>Total:", Total_Attendances),
@@ -2469,7 +2465,7 @@ df_cc_hour |>
 #| warning: false
 
 df_cc_hour |>
-  mutate(AgeBand = factor(AgeBand, levels = c("0-18", "19-64", "65+"))) |> 
+ mutate(AgeBand = factor(AgeBand, levels = c("0-18", "19-64", "65-74", "75+"))) |> 
   filter(AgeBand == "19-64") |> # HERE !!
   plot_ly(x = ~Hour, y = ~Total_Attendances, color = ~Grp, type = "bar",
           text = ~paste(Grp, "<br>Total:", Total_Attendances),
@@ -2491,16 +2487,16 @@ df_cc_hour |>
 
 
 df_cc_hour |>
-  mutate(AgeBand = factor(AgeBand, levels = c("0-18", "19-64", "65+"))) |> 
-  filter(AgeBand == "65+") |> # HERE !!
+  mutate(AgeBand = factor(AgeBand, levels = c("0-18", "19-64", "65-74", "75+"))) |> 
+  filter(AgeBand == "75+") |> # HERE !!
   plot_ly(x = ~Hour, y = ~Total_Attendances, color = ~Grp, type = "bar",
           text = ~paste(Grp, "<br>Total:", Total_Attendances),
           textposition = "none"
           ) |>
   layout(
     barmode = "stack",
-    title = list(text = "Chief Complaint || 65+", x = 0.5),
-    yaxis = list(title = paste("Age: 65+")),
+    title = list(text = "Chief Complaint || 75+", x = 0.5),
+    yaxis = list(title = paste("Age: 75+")),
     xaxis = list(title = "Hour")
     )
 
@@ -3250,8 +3246,6 @@ plot_ucr_summary(my_ucr_referrals[3], "Referrals")
 #### All Referrals
 
 ```{r}
-#| echo: false
-#| warning: false
 #| fig-height: 8
 #| fig-width: 10
 
@@ -3262,8 +3256,6 @@ plot_ucr_comms(my_ucr_referrals[1])
 #### 2 Hour Referrals
 
 ```{r}
-#| echo: false
-#| warning: false
 #| fig-height: 8
 #| fig-width: 10
 
@@ -3274,8 +3266,6 @@ plot_ucr_comms(my_ucr_referrals[2])
 #### Non 2 Hour Referrals
 
 ```{r}
-#| echo: false
-#| warning: false
 #| fig-height: 8
 #| fig-width: 10
 
@@ -3368,7 +3358,7 @@ plot_ucr_referral_reason(my_ucr_referrals[3])
 ## Data Context & Definitions
 
 ::: {.callout-note collapse="true" style="background-color: #f0fff4; border-left-color: green;"}
-## Policy Change - Urgent and Emergency Care Recovery: Reducing Patient Harm Through Improved Flow
+## UEC Recovery Program Launch - Urgent and Emergency Care Recovery: Reducing Patient Harm Through Improved Flow
 
 As we continue our preparations for winter and the delivery of our urgent and emergency care recovery plans, we are writing to highlight what remains one of the most significant risks to patient safety across our region: poor flow through the urgent and emergency care pathway.
 

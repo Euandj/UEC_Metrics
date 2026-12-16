@@ -80,7 +80,7 @@ if(run_read_rds){
 } else {
   cat(crayon::green("✔ SQL Running !"))
   
-  
+  # SQL 
 df_sql <- DBI::dbGetQuery(conn = con_udal, statement = "
 
 SELECT
@@ -138,7 +138,8 @@ SELECT
     CASE 
         WHEN EC.Age_At_Arrival BETWEEN 0 AND 18 THEN '0-18'
         WHEN EC.Age_At_Arrival BETWEEN 19 AND 64 THEN '19-64'
-        WHEN EC.Age_At_Arrival >= 65 THEN '65+'
+        WHEN EC.Age_At_Arrival BETWEEN 65 AND 74 THEN '65-74'
+        WHEN EC.Age_At_Arrival >= 75 THEN '75+'
         ELSE 'Unknown'
     END AS Age_Band
     
@@ -148,15 +149,11 @@ LEFT JOIN Reporting_UKHD_ODS.Provider_Site AS P
     ON EC.Site_Code_Of_Treatment = P.Site_Code
     
 LEFT JOIN (SELECT DISTINCT Region_Name, Organisation_Code, STP_Code, Organisation_Name, STP_Name
-                  FROM Reporting_UKHD_ODS.Provider_Hierarchies
-                  WHERE Region_Name = 'South West'
-                  AND ODS_Organisation_Type like '%NHS%') AS LKP1
-    ON EC.Provider_Code = LKP1.Organisation_Code
-    
-LEFT JOIN (SELECT DISTINCT Site_Code, Trust_Name 
-                  FROM [Reporting_UKHD_ODS].[Provider_Site]) AS LKP2
-   ON EC.Der_Provider_Site_Code = LKP2.Site_Code
-    
+             FROM Reporting_UKHD_ODS.Provider_Hierarchies
+             WHERE Region_Name = 'South West'
+             AND ODS_Organisation_Type LIKE '%NHS%') AS LKP1
+        ON (CASE WHEN EC.Provider_Code = 'RA7' THEN 'RVJ' ELSE EC.Provider_Code END) = LKP1.Organisation_Code
+
 LEFT JOIN (SELECT DISTINCT Snomed_Code, ECDS_Group1, SNOMED_UK_Preferred_Term
                   FROM UKHD_ECDS_TOS.Code_Sets 
                   WHERE Sheet_Name = '13.4 CHIEF COMPLAINT' 
@@ -173,6 +170,7 @@ AND EC.Der_EC_Duration < 86400
 AND EC.Der_Dupe_Flag = 0
 ") |>
   clean_names("upper_camel")
+
 
 # -------------------------------------------------------------------------------------------------------
 
@@ -242,7 +240,6 @@ if(nrow(df_clean) >1000){
 
 # -------------------------------------------------------------------------------------------------------
 # UCR
-
 df_ucr_sql <- dbGetQuery(conn = con_udal, statement ="
                        SELECT b.STP_Name, a.*
                        FROM UKHF_Urgent_Community_Response.Two_Hour_UCR_Data1_1 a
@@ -326,7 +323,6 @@ if(nrow(df_ucr) >1000){
 # }
 
 
-
 # -------------------------------------------------------------------------------------------------------
 
 # ECDS_ETOS_v4.0.8
@@ -390,15 +386,14 @@ df_avoid_join <- cbind(df_treat,isAvoidable)
 df_avoidable_event <- df_avoid_join |> 
   left_join(snomed_lkp, by = join_by(EcAttendanceSourceSnomedCt))
 
-
 # Save 
 if(nrow(df_avoidable_event) >1000){
   saveRDS(df_avoidable_event, paste0(my_dir,"data/rds/Avoidable_UEC_Discharge_Events.rds"))
   # Message
-  cat(crayon::green("✔ Avoidable_UEC_Discharge_Events.rds -  Success!"))
+  cat(crayon::green("✔ Avoidable_UEC_Discharge_Events -  Success!"))
 } else {
   # Message
-  cat(crayon::red("Error: Avoidable_UEC_Discharge_Events.rds -  Failed."), "\n")
+  cat(crayon::red("Error: Avoidable_UEC_Discharge_Events -  Failed."), "\n")
 }
 
 # -------------------------------------------------------------------------------------------------------
@@ -800,7 +795,7 @@ saveRDS(my_run_log, paste0(my_dir,"data/logs/uec_event_df_sql.rds"))
 # -------------------------------------------------------------------------------------------------------
 
 # QA Section
-df_clean |> 
+p1 <- df_clean |> 
   filter(ArrivalDate >= sort(unique(df_clean$ArrivalDate), decreasing = TRUE)[7]) |> 
   group_by(ArrivalDate, Trust) |> 
   summarise(vol = n(), .groups = "drop") |> 
@@ -812,11 +807,16 @@ df_clean |>
   labs(x = "Organisation", y = "Volume", title = "QA Checks :: Arrival Date Volumes (Last 7 Days)", fill = "Week") +
   theme_minimal()
 
-df_clean |> 
+p2 <- df_clean |> 
   filter(ArrivalDate >= sort(unique(df_clean$ArrivalDate), decreasing = TRUE)[7]) |> 
   group_by(ArrivalDate) |> 
   summarise(vol = n(), .groups = "drop") |> 
   arrange(desc(ArrivalDate))
+
+
+print(p1)
+
+print(p2)
 
 # -------------------------------------------------------------------------------------------------------
 
