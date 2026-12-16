@@ -1,0 +1,2955 @@
+---
+title: "Priority 2  Reducing Ambulance Handovers"
+author: "Euan Ives - Insights & Intelligence Team"
+date: today
+date-format: "D MMMM YYYY"
+editor: visual
+execute:
+  echo: false
+  warning: false
+format:
+  html:
+    toc: true
+    number-sections: true
+    number-depth: 3
+    toc-location: left
+    toc-title: Contents
+    toc-depth: 3
+    theme: cerulean
+    embed-resources: true 
+    link-external-icon: true
+    link-external-newwindow: true
+    citations-hover: true
+    footnotes-hover: true
+    callout-appearance: simple
+    callout-collapse: true
+    cap-location: bottom
+    title-block-banner: '#005EB8'
+    backgroundcolor: '#ffffff'
+    page-layout: full
+    grid:
+      body-width: 1500px 
+---
+  
+```{r Inject Title}
+#| echo: false
+#| results: 'asis'
+
+# Find Week - Title
+formatted_date <- format(max(readRDS("C:/Users/euan.ives/Desktop/R Stuff/data/rds/p2_arrivals_times_spot.rds")$Week), "%d %b %Y")
+
+# Inject dynamic YAML title
+cat(sprintf("---\ntitle: \"Priority 2  Reducing Ambulance Handovers (Week Ending %s)\"\n---\n", formatted_date))
+
+```
+
+<img src="C:/Users/euan.ives/Desktop/R Stuff/www/logo.png" width="45" height="35" style="position:absolute;top:10px;right:5px;"/>
+  
+```{r setup}
+#| echo: false
+#| warning: false
+
+library(quarto)
+library(ggplot2)
+library(tidyverse)
+library(DT)
+library(janitor)
+library(plotly)
+library(DT)
+library(readr)
+library(gt)
+library(bslib)
+library(bsicons)
+library(purrr)
+library(htmltools)
+library(scales)
+library(ggrepel)
+library(leaflet)
+library(leaflet.extras)
+library(htmlwidgets)
+library(NHSRplotthedots)
+library(knitr)
+library(slider)
+
+# Set PC Directory 
+my_dir <- "C:/Users/euan.ives/Desktop/R Stuff/"
+
+age_palette <- c("0-18" = "#087558", "19-64" = "#E69F00", "65-74" = "#3DB4F5", "75+" = "#D85B53")
+
+custom_colors <- c("#005EB8", "#00A499", "#41B6E6", "#D85B53", "#ED8B00", "#8A1538", "#ECE354", "#EE9F00", "#330072")
+
+icb_palette <- c(
+  "NHS Bath And North East Somerset, Swindon And Wiltshire" = "#005EB8",
+  "NHS Bristol, North Somerset And South Gloucestershire"  = "#41B6E6",
+  "NHS Cornwall And The Isles of Scilly"                   = "#330072",
+  "NHS Devon"                                             = "#AE2573",
+  "NHS Dorset"                                            = "#78BE20",
+  "NHS Gloucestershire"                                   = "#ECE354",
+  "NHS Somerset"                                          = "#EE9F00"
+)
+
+# Short Name 
+trust_short_lookup <- tribble(
+  ~Trust, ~Grp, ~short_name,
+  "BRISTOL NHS FOUNDATION TRUST",                           "Bristol NHS FT",                                  "UHBW",
+  "GLOUCESTERSHIRE HOSPITALS NHS FOUNDATION TRUST",         "Gloucestershire Hospitals NHS FT",               "Gloucestershire",
+  "UNIVERSITY HOSPITALS PLYMOUTH NHS TRUST",                "University Hospitals Plymouth NHS FT",           "Plymouth",
+  "DORSET COUNTY HOSPITAL NHS FOUNDATION TRUST",            "Dorset County Hospital NHS FT",                  "Dorset County",
+  "SOMERSET NHS FOUNDATION TRUST",                          "Somerset NHS FT",                                 "Somerset",
+  "ROYAL DEVON UNIVERSITY HEALTHCARE NHS FOUNDATION TRUST", "Royal Devon University Healthcare NHS FT",       "Royal Devon",
+  "UNIVERSITY HOSPITALS DORSET NHS FOUNDATION TRUST",       "University Hospitals Dorset NHS FT",             "UHD",
+  "ROYAL CORNWALL HOSPITALS NHS TRUST",                     "Royal Cornwall Hospitals NHS FT",                "Royal Cornwall",
+  "ROYAL UNITED HOSPITALS BATH NHS FOUNDATION TRUST",       "Royal United Hospitals Bath NHS FT",             "RUH Bath",
+  "SALISBURY NHS FOUNDATION TRUST",                         "Salisbury NHS FT",                                "Salisbury",
+  "NORTH BRISTOL NHS TRUST",                                "North Bristol NHS Trust",                        "North Bristol",
+  "GREAT WESTERN HOSPITALS NHS FOUNDATION TRUST",           "Great Western Hospitals NHS FT",                 "Great Western",
+  "TORBAY AND SOUTH DEVON NHS FOUNDATION TRUST",            "Torbay And South Devon NHS FT",                   "Torbay"
+)
+
+# # ADS lookup dataframe
+# my_org_lookup <- tribble(
+#   ~Grp, ~AreaOrHospital,
+#   "Southwest", "Southwest",
+#   "University Hospitals Dorset NHS FT", "Dorset",
+#   "Bristol NHS FT", "BNSSG",
+#   "Torbay and South Devon NHS FT", "Devon",
+#   "Dorset County Hospital NHS FT", "Dorset",
+#   "Royal United Hospitals Bath NHS FT", "BSW",
+#   "Royal Cornwall Hospitals NHS FT", "Cornwall",
+#   "Somerset NHS FT", "Somerset",
+#   "Royal Devon University Healthcare NHS FT", "Devon",
+#   "University Hospitals Plymouth NHS FT", "Devon",
+#   "Great Western Hospitals NHS FT", "BSW",
+#   "Salisbury NHS FT", "BSW",
+#   "Gloucestershire Hospitals NHS FT", "Gloucestershire"
+# )
+
+# Full Lookup
+my_org_lookup <- tribble(
+  ~Grp, ~AreaOrHospital, ~ICB_Name, ~Color,
+  # SOUTHWEST
+  "Southwest", "Southwest", "Southwest", "#1f77b4",
+  # DORSET - Green
+  "University Hospitals Dorset NHS FT", "Dorset", "NHS Dorset", "#78BE20",
+  "Dorset County Hospital NHS FT", "Dorset", "NHS Dorset", "#78BE20",
+  "POOLE HOSPITAL", "Dorset", "NHS Dorset", "#94D44A",
+  "Poole Hospital", "Dorset", "NHS Dorset", "#94D44A",
+  "ROYAL BOURNEMOUTH HOSPITAL", "Dorset", "NHS Dorset", "#5D9E18",
+  "Royal Bournemouth Hospital", "Dorset", "NHS Dorset", "#5D9E18",
+  "DORSET COUNTY HOSPITAL", "Dorset", "NHS Dorset", "#A5D86A",
+  "Dorset County Hospital", "Dorset", "NHS Dorset", "#A5D86A",
+  # BNSSG - Cyan / Light Blue
+  "Bristol NHS FT", "BNSSG", "NHS Bristol, North Somerset And South Gloucestershire", "#41B6E6",
+  "University Hospitals Bristol And Weston NHS FT", "BNSSG", "NHS Bristol, North Somerset And South Gloucestershire", "#41B6E6",
+  "North Bristol NHS FT", "BNSSG", "NHS Bristol, North Somerset And South Gloucestershire", "#41B6E6",
+  "BRISTOL ROYAL HOSPITAL FOR CHILDREN", "BNSSG", "NHS Bristol, North Somerset And South Gloucestershire", "#70C9ED",
+  "Bristol Royal Hospital For Children", "BNSSG", "NHS Bristol, North Somerset And South Gloucestershire", "#70C9ED",
+  "BRISTOL ROYAL INFIRMARY", "BNSSG", "NHS Bristol, North Somerset And South Gloucestershire", "#2196C9",
+  "Bristol Royal Infirmary", "BNSSG", "NHS Bristol, North Somerset And South Gloucestershire", "#2196C9",
+  "SOUTHMEAD HOSPITAL", "BNSSG", "NHS Bristol, North Somerset And South Gloucestershire", "#168CB8",
+  "Southmead Hospital", "BNSSG", "NHS Bristol, North Somerset And South Gloucestershire", "#168CB8",
+  "WESTON GENERAL HOSPITAL", "BNSSG", "NHS Bristol, North Somerset And South Gloucestershire", "#91D8F2",
+  "Weston General Hospital", "BNSSG", "NHS Bristol, North Somerset And South Gloucestershire", "#91D8F2",
+  # DEVON - Pink / Magenta
+  "Torbay and South Devon NHS FT", "Devon", "NHS Devon", "#AE2573",
+  "Royal Devon University Healthcare NHS FT", "Devon", "NHS Devon", "#AE2573",
+  "University Hospitals Plymouth NHS FT", "Devon", "NHS Devon", "#AE2573",
+  "TORBAY HOSPITAL", "Devon", "NHS Devon", "#C64B91",
+  "Torbay Hospital", "Devon", "NHS Devon", "#C64B91",
+  "NORTH DEVON DISTRICT HOSPITAL", "Devon", "NHS Devon", "#D46AA5",
+  "North Devon District Hospital", "Devon", "NHS Devon", "#D46AA5",
+  "ROYAL DEVON & EXETER HOSPITAL (WONFORD)", "Devon", "NHS Devon", "#92205F",
+  "Royal Devon & Exeter Hospital (Wonford)", "Devon", "NHS Devon", "#92205F",
+  "DERRIFORD HOSPITAL", "Devon", "NHS Devon", "#E087B9",
+  "Derriford Hospital", "Devon", "NHS Devon", "#E087B9",
+  # BSW - NHS Blue
+  "Royal United Hospitals Bath NHS FT", "BSW", "NHS Bath And North East Somerset, Swindon And Wiltshire", "#005EB8",
+  "Great Western Hospitals NHS FT", "BSW", "NHS Bath And North East Somerset, Swindon And Wiltshire", "#005EB8",
+  "Salisbury NHS FT", "BSW", "NHS Bath And North East Somerset, Swindon And Wiltshire", "#005EB8",
+  "ROYAL UNITED HOSPITAL", "BSW", "NHS Bath And North East Somerset, Swindon And Wiltshire", "#287CC7",
+  "Royal United Hospital", "BSW", "NHS Bath And North East Somerset, Swindon And Wiltshire", "#287CC7",
+  "THE GREAT WESTERN HOSPITAL", "BSW", "NHS Bath And North East Somerset, Swindon And Wiltshire", "#4A96D4",
+  "The Great Western Hospital", "BSW", "NHS Bath And North East Somerset, Swindon And Wiltshire", "#4A96D4",
+  "SALISBURY HEALTH CARE NHS TRUST", "BSW", "NHS Bath And North East Somerset, Swindon And Wiltshire", "#004A94",
+  "Salisbury District Hospital", "BSW", "NHS Bath And North East Somerset, Swindon And Wiltshire", "#004A94",
+  # CORNWALL - Purple
+  "Royal Cornwall Hospitals NHS FT", "Cornwall", "NHS Cornwall And The Isles of Scilly", "#330072",
+  "ROYAL CORNWALL HOSPITAL (TRELISKE)", "Cornwall", "NHS Cornwall And The Isles of Scilly", "#6533A0",
+  "Royal Cornwall Hospital (Treliske)", "Cornwall", "NHS Cornwall And The Isles of Scilly", "#6533A0",
+  # SOMERSET - Orange
+  "Somerset NHS FT", "Somerset", "NHS Somerset", "#EE9F00",
+  "MUSGROVE PARK HOSPITAL", "Somerset", "NHS Somerset", "#F4B942",
+  "Musgrove Park Hospital", "Somerset", "NHS Somerset", "#F4B942",
+  "YEOVIL DISTRICT HOSPITAL", "Somerset", "NHS Somerset", "#D98B00",
+  "Yeovil District Hospital", "Somerset", "NHS Somerset", "#D98B00",
+  # GLOUCESTERSHIRE - Yellow
+  "Gloucestershire Hospitals NHS FT", "Gloucestershire", "NHS Gloucestershire", "#ECE354",
+  "CHELTENHAM GENERAL HOSPITAL", "Gloucestershire", "NHS Gloucestershire", "#F4EB88",
+  "Cheltenham General Hospital", "Gloucestershire", "NHS Gloucestershire", "#F4EB88",
+  "GLOUCESTERSHIRE ROYAL HOSPITAL", "Gloucestershire", "NHS Gloucestershire", "#D4CA35",
+  "Gloucestershire Royal Hospital", "Gloucestershire", "NHS Gloucestershire", "#D4CA35"
+)
+
+
+# Week ending function (Sunday)
+closest_future_sunday <- function(date) {
+  my_date <- ymd(date)
+  my_day <- wday(my_date)
+  shift <- ifelse(my_day <= 1, 0, 7)
+  return(my_date + days(1 - my_day + shift))
+}
+
+
+# Lkps - Graphs Plotly
+last_sunday <- closest_future_sunday(Sys.Date())-7
+start_date <- last_sunday - 90
+end_date   <- last_sunday+1
+lkp_26_week <- last_sunday - weeks(25)
+
+```
+
+```{r datasets}
+# Data Sets
+p2_spot <- readRDS(paste0(my_dir,"data/rds/p2_arrivals_times_spot.rds"))
+df_ambulance_clean <- readRDS(paste0(my_dir,"data/rds/p2_ambulance_clean.rds"))
+# p2_all <- readRDS(paste0(my_dir,"data/rds/p2_arrivals_times.rds"))
+df_ambulance_final <- readRDS(paste0(my_dir,"data/rds/p2_ambulance_spot.rds"))
+p2_metrics_data <- readRDS(paste0(my_dir,"data/rds/p2_summary_boxes.rds"))
+df_triage_handover_clean <- readRDS(paste0(my_dir,"data/rds/p2_triage_handover.rds"))
+df_ads_email <- read_csv("C:/Users/euan.ives/OneDrive - NHS/Desktop/Udal Sync/D040_Full.csv")
+summary_df_avoidable_amb <- readRDS(paste0(my_dir,"data/rds/Avoidable_ambulance_summary.rds"))
+df_avoidable_event_amb <- readRDS(paste0(my_dir,"data/rds/Avoidable_ambulance_event.rds"))
+df_spot_amb <- readRDS(paste0(my_dir,"data/rds/Spot_Week_Ambulance.rds"))
+df_spot_amb_low <- readRDS(paste0(my_dir,"data/rds/Spot_Week_Ambulance_low.rds"))
+
+
+# Summary Values : Base Values for % 
+summary_df_amb <- df_ambulance_clean |> 
+  group_by(Week, Month, Year, DerActivityMonth, ProviderCode, Trust, Stp, Site = OrganisationName, Department_Type, AgeBand) %>%
+  summarise(
+    `4Hours`     = sum(DerEcDuration >= 0 & DerEcDuration <= 239, na.rm = TRUE),
+    `4-12Hours`  = sum(DerEcDuration >= 240 & DerEcDuration <= 719, na.rm = TRUE),
+    `12Hours`    = sum(DerEcDuration >= 720, na.rm = TRUE),
+    Attendances  = n(),
+    .groups = "drop"
+  )
+
+
+```
+
+
+```{r functions}
+# Triage Handover
+plot_trust <- function(trust, data = df_plot) {
+  
+  df <- data |>
+    filter(Grp == trust) |>
+    arrange(Week)
+
+  plot_ly() |>
+    add_trace(
+      data = df,
+      x = ~Week,
+      y = ~pct_under_15,
+      name = "Under 15 Min (%)",
+      type = "scatter",
+      mode = "lines+markers",
+      line = list(color = "#2b5c8f", width = 2),
+      marker = list(size = 5)) |>
+    add_trace(
+      data = df,
+      x = ~Week,
+      y = ~PctOver45Mins,
+      name = "Over 45 Min (%)",
+      type = "scatter",
+      mode = "lines+markers",
+      line = list(color = "#d95f02", width = 2),
+      marker = list(size = 5)) |>
+    
+    layout(
+      title = list(text = paste0(trust)),
+      xaxis = list(title = "Week"),
+      yaxis = list(title = "Percentage (%)", ticksuffix = "%", range = c(0, 100))
+    )
+}
+
+# CAT 2 System
+plot_cat_system <- function(trust, data = df3) {
+  
+  df <- data |>
+    filter(System == trust) |>
+    arrange(Week)
+  
+  plot_ly() |>
+    add_trace(
+      data = df,
+      x = ~Week,
+      y = ~AverageHandoverDelay,
+      name = "Average Handover Delay",
+      type = "scatter",
+      mode = "lines+markers",
+      line = list(color = "#2b5c8f", width = 2),
+      marker = list(size = 5)) |>
+    add_trace(
+      data = df,
+      x = ~Week,
+      y = ~AvgResponseDurationMins,
+      name = "Avg Response Duration Mins",
+      type = "scatter",
+      mode = "lines+markers",
+      line = list(color = "#d95f02", width = 2),
+      marker = list(size = 5)) |>
+    add_trace(
+      data = df1_0 |> filter(Week >= min(df$Week)),
+      x = ~Week,
+      y = ~AverageHandoverDelay,
+      type = "scatter",
+      mode = "lines",
+      name = "South West",
+      line = list(color = "#1f77b4", dash = "dot", width = 2),
+      hoverinfo = "skip"
+    ) |> 
+    add_trace(
+      data = df2_0 |> filter(Week >= min(df$Week)),
+      x = ~Week,
+      y = ~AvgResponseDurationMins,
+      type = "scatter",
+      mode = "lines",
+      name = "South West",
+      line = list(color = "#d95f02", dash = "dot", width = 2),
+      hoverinfo = "skip"
+    ) |> 
+    layout(
+      title = list(text = paste0(trust)),
+      xaxis = list(title = "Week"),
+      yaxis = list(title = "Average Minutes")
+    ) 
+}
+
+# Ambulance ICB graph by Age
+ambulance_plot_icb <- function(icb, data = df_plot) {
+  
+  df_sub <- data |>
+    filter(ICB == icb) |>
+    arrange(Week)
+  
+  unique_agebands <- unique(df_sub$AgeBand)
+  
+  # Extract the latest week's data point for each AgeBand
+  df_latest <- df_sub |>
+    group_by(AgeBand) |>
+    filter(Week == max(Week)) |>
+    ungroup()
+  
+  # Build a list of annotations for the latest points
+  latest_annotations <- lapply(seq_len(nrow(df_latest)), function(i) {
+    row <- df_latest[i, ]
+    band_color <- if (exists("age_palette")) unname(age_palette[as.character(row$AgeBand)]) else "#1f77b4"
+    list(
+      x = row$Week,
+      y = row$Conversion_Rate_Pct,
+      text = paste0(" ", round(row$Conversion_Rate_Pct, 1), "%"),
+      xanchor = "left",
+      yanchor = "middle",
+      showarrow = FALSE,
+      font = list(
+        color = band_color,
+        size = 11
+      )
+    )
+  })
+  
+  # Initialize base plot
+  p <- plot_ly()
+  
+  # Loop through each AgeBand and add as an explicit trace
+  for (band in unique_agebands) {
+    df_band_sub <- df_sub |> filter(AgeBand == band)
+    band_color <- if (exists("age_palette")) unname(age_palette[as.character(band)]) else "#1f77b4"
+    
+    p <- p |> 
+      add_trace(
+        data = df_band_sub,
+        x = ~Week,
+        y = ~Conversion_Rate_Pct,
+        type = "scatter",
+        mode = "lines+markers",
+        name = as.character(band),
+        marker = list(size = 6, color = band_color),
+        line = list(color = band_color, width = 2),
+        visible = TRUE
+      )
+  }
+  
+  # Final Trace: Dotted Regional Trace
+  p <- p |> 
+    add_trace(
+      data = df_dw,
+      x = ~Week,
+      y = ~Conversion_Rate_Pct,
+      type = "scatter",
+      mode = "lines",
+      name = "South West",
+      line = list(color = "#1f77b4", dash = "dot", width = 2),
+      visible = TRUE,
+      hoverinfo = "skip" 
+    )
+  
+  # Layout and formatting
+  p |> 
+    layout(
+      xaxis = list(
+        title = "Week",
+        range = if (exists("start_date") && exists("end_date")) list(start_date, end_date + 3) else NULL,
+        rangeslider = list(visible = TRUE),
+        rangeselector = list(
+          x = 0.75, 
+          y = 1.1, 
+          xanchor = "right",
+          yanchor = "top",
+          buttons = list(
+            list(count = 14, label = "Last 14 Days", step = "day", stepmode = "backward"),
+            list(count = 30, label = "Last 30 Days", step = "day", stepmode = "backward"),
+            list(count = 90, label = "Last 90 Days", step = "day", stepmode = "backward"),
+            list(step = "all", label = "All")
+          )
+        )
+      ),
+      yaxis = list(
+        title = "Discharged Home (%)",
+        ticksuffix = "%"
+      ),
+      legend = list(
+        orientation = "h",
+        x = 0,
+        y = -0.65   
+      ),
+      margin = list(r = 60),
+      annotations = latest_annotations
+    )
+}
+
+# Avoidable 
+# Plotly graphs for Total, AgeBand, ICB, Trust, and Site attendance
+plot_attendance_summary <- function(p_df, p_title, p_yaxis, lookup_df = my_org_lookup) {
+  lookup_grp <- lookup_df |>
+    select(Grp, Color) |>
+    distinct(Grp, .keep_all = TRUE)
+  
+  lookup_icb <- lookup_df |>
+    select(ICB_Name, Color) |>
+    distinct(ICB_Name, .keep_all = TRUE)
+  
+  total_color <- lookup_grp |>
+    filter(Grp == "Southwest") |>
+    pull(Color)
+  total_color <- if (length(total_color) > 0 && !is.na(total_color[1])) total_color[1] else "#1f77b4"
+  
+  df_overall <- p_df |>
+    group_by(Week) |>
+    summarise(Vol = sum(Attendances, na.rm = TRUE), .groups = "drop")
+  
+  df_ageband <- p_df |>
+    group_by(Week, AgeBand) |>
+    summarise(Vol = sum(Attendances, na.rm = TRUE), .groups = "drop")
+  
+  df_stp <- p_df |>
+    mutate(
+      Stp_full = Stp,
+      ICB = if_else(
+        nchar(Stp) > 32,
+        stringr::str_trunc(Stp, width = 32, side = "right", ellipsis = "..."),
+        Stp
+      )
+    ) |>
+    left_join(lookup_icb, by = c("Stp_full" = "ICB_Name")) |>
+    mutate(Color = if_else(is.na(Color), total_color, Color)) |>
+    group_by(Week, ICB, Color) |>
+    summarise(Vol = sum(Attendances, na.rm = TRUE), .groups = "drop")
+  
+  df_org <- p_df |>
+    left_join(lookup_grp, by = c("Trust" = "Grp")) |>
+    mutate(Color = if_else(is.na(Color), total_color, Color)) |>
+    group_by(Week, Trust, Color) |>
+    summarise(Vol = sum(Attendances, na.rm = TRUE), .groups = "drop")
+  
+  df_site <- p_df |>
+    left_join(lookup_grp, by = c("Site" = "Grp")) |>
+    mutate(Color = if_else(is.na(Color), total_color, Color)) |>
+    group_by(Week, Site, Color) |>
+    summarise(Vol = sum(Attendances, na.rm = TRUE), .groups = "drop")
+  
+  unique_agebands <- unique(df_ageband$AgeBand)
+  n_agebands <- length(unique_agebands)
+  
+  stp_colors_df <- df_stp |>
+    distinct(ICB, Color)
+  unique_stps <- stp_colors_df$ICB
+  n_stps <- length(unique_stps)
+  
+  org_colors_df <- df_org |>
+    distinct(Trust, Color)
+  unique_orgs <- org_colors_df$Trust
+  n_orgs <- length(unique_orgs)
+  
+  site_colors_df <- df_site |>
+    distinct(Site, Color)
+  unique_sites <- site_colors_df$Site
+  n_sites <- length(unique_sites)
+  
+  age_fallback <- if (n_agebands > 0) grDevices::hcl.colors(n_agebands, palette = "Dark 3") else character(0)
+  
+  # Trace order: Total (1), AgeBand (n_agebands), ICB (n_stps), Trust (n_orgs), Site (n_sites), South West dotted ref (1)
+  vis_overall <- c(TRUE,  rep(FALSE, n_agebands), rep(FALSE, n_stps), rep(FALSE, n_orgs), rep(FALSE, n_sites), FALSE)
+  vis_ageband <- c(FALSE, rep(TRUE, n_agebands),  rep(FALSE, n_stps), rep(FALSE, n_orgs), rep(FALSE, n_sites), TRUE)
+  vis_stp     <- c(FALSE, rep(FALSE, n_agebands), rep(TRUE, n_stps),  rep(FALSE, n_orgs), rep(FALSE, n_sites), TRUE)
+  vis_org     <- c(FALSE, rep(FALSE, n_agebands), rep(FALSE, n_stps), rep(TRUE, n_orgs),  rep(FALSE, n_sites), TRUE)
+  vis_site    <- c(FALSE, rep(FALSE, n_agebands), rep(FALSE, n_stps), rep(FALSE, n_orgs), rep(TRUE, n_sites),  TRUE)
+  
+  latest_overall <- df_overall |>
+    filter(Week == max(Week, na.rm = TRUE))
+  
+  latest_overall_annotation <- list(
+    x = latest_overall$Week,
+    y = latest_overall$Vol,
+    text = paste0("<b>Total</b>: ", scales::comma(latest_overall$Vol)),
+    showarrow = TRUE,
+    arrowhead = 2,
+    arrowsize = 0.8,
+    ax = 30,
+    ay = -20,
+    font = list(size = 10),
+    bgcolor = "rgba(255, 255, 255, 0.85)",
+    bordercolor = total_color,
+    borderwidth = 1.5
+  )
+  
+  latest_ageband <- df_ageband |>
+    group_by(AgeBand) |>
+    filter(Week == max(Week, na.rm = TRUE)) |>
+    ungroup()
+  
+  latest_ageband_annotations <- lapply(seq_len(nrow(latest_ageband)), function(i) {
+    row <- latest_ageband[i, ]
+    idx <- match(row$AgeBand, unique_agebands)
+    band_color <- if (exists("age_palette") && as.character(row$AgeBand) %in% names(age_palette)) {
+      unname(age_palette[as.character(row$AgeBand)])
+    } else if (!is.na(idx) && length(age_fallback) >= idx) {
+      age_fallback[idx]
+    } else {
+      "#cccccc"
+    }
+    
+    list(
+      x = row$Week,
+      y = row$Vol,
+      text = paste0("<b>", row$AgeBand, "</b>: ", scales::comma(row$Vol)),
+      showarrow = TRUE,
+      arrowhead = 2,
+      arrowsize = 0.8,
+      ax = 30,
+      ay = -20,
+      font = list(size = 10),
+      bgcolor = "rgba(255, 255, 255, 0.85)",
+      bordercolor = band_color,
+      borderwidth = 1.5
+    )
+  })
+  
+  p <- plotly::plot_ly() |>
+    plotly::add_trace(
+      data = df_overall,
+      x = ~Week,
+      y = ~Vol,
+      type = "scatter",
+      mode = "lines+markers",
+      name = "Total",
+      line = list(color = total_color),
+      marker = list(size = 6, color = total_color),
+      visible = TRUE
+    )
+  
+  for (i in seq_along(unique_agebands)) {
+    band <- unique_agebands[i]
+    df_sub <- df_ageband |> filter(AgeBand == band)
+    band_color <- if (exists("age_palette") && as.character(band) %in% names(age_palette)) {
+      unname(age_palette[as.character(band)])
+    } else {
+      age_fallback[i]
+    }
+    
+    p <- p |>
+      plotly::add_trace(
+        data = df_sub,
+        x = ~Week,
+        y = ~Vol,
+        type = "scatter",
+        mode = "lines+markers",
+        name = band,
+        line = list(color = band_color),
+        marker = list(size = 6, color = band_color),
+        visible = FALSE
+      )
+  }
+  
+  for (i in seq_along(unique_stps)) {
+    stp_item <- unique_stps[i]
+    stp_color <- stp_colors_df$Color[i]
+    df_sub <- df_stp |> filter(ICB == stp_item)
+    
+    p <- p |>
+      plotly::add_trace(
+        data = df_sub,
+        x = ~Week,
+        y = ~Vol,
+        type = "scatter",
+        mode = "lines+markers",
+        name = stp_item,
+        line = list(color = stp_color),
+        marker = list(size = 6, color = stp_color),
+        visible = FALSE
+      )
+  }
+  
+  for (i in seq_along(unique_orgs)) {
+    org <- unique_orgs[i]
+    org_color <- org_colors_df$Color[i]
+    df_sub <- df_org |> filter(Trust == org)
+    
+    p <- p |>
+      plotly::add_trace(
+        data = df_sub,
+        x = ~Week,
+        y = ~Vol,
+        type = "scatter",
+        mode = "lines+markers",
+        name = org,
+        line = list(color = org_color),
+        marker = list(size = 6, color = org_color),
+        visible = FALSE
+      )
+  }
+  
+  for (i in seq_along(unique_sites)) {
+    site <- unique_sites[i]
+    site_color <- site_colors_df$Color[i]
+    df_sub <- df_site |> filter(Site == site)
+    
+    p <- p |>
+      plotly::add_trace(
+        data = df_sub,
+        x = ~Week,
+        y = ~Vol,
+        type = "scatter",
+        mode = "lines+markers",
+        name = site,
+        line = list(color = site_color),
+        marker = list(size = 6, color = site_color),
+        visible = FALSE
+      )
+  }
+  
+  # Dotted South West reference trace for non-Total views
+  p <- p |>
+    plotly::add_trace(
+      data = df_overall,
+      x = ~Week,
+      y = ~Vol,
+      type = "scatter",
+      mode = "lines",
+      name = "South West",
+      line = list(color = total_color, dash = "dot", width = 2),
+      visible = FALSE
+    )
+  
+  p |>
+    plotly::layout(
+      title = list(text = p_title),
+      yaxis = list(title = list(text = p_yaxis)),
+      xaxis = list(
+        title = "Week",
+        range = if (exists("start_date") && exists("end_date")) list(start_date, end_date) else NULL,
+        rangeslider = list(visible = TRUE),
+        rangeselector = list(
+          x = 0.75,
+          y = 1.1,
+          xanchor = "right",
+          yanchor = "top",
+          buttons = list(
+            list(count = 14, label = "Last 14 Days", step = "day", stepmode = "backward"),
+            list(count = 30, label = "Last 30 Days", step = "day", stepmode = "backward"),
+            list(count = 90, label = "Last 90 Days", step = "day", stepmode = "backward"),
+            list(step = "all", label = "All")
+          )
+        )
+      ),
+      updatemenus = list(
+        list(
+          type = "dropdown",
+          direction = "down",
+          x = -0.05,
+          y = 1.25,
+          xanchor = "left",
+          yanchor = "top",
+          buttons = list(
+            list(
+              method = "update",
+              args = list(
+                list(visible = vis_overall),
+                list(annotations = list(latest_overall_annotation))
+              ),
+              label = "View: Total Only"
+            ),
+            list(
+              method = "update",
+              args = list(
+                list(visible = vis_ageband),
+                list(annotations = latest_ageband_annotations)
+              ),
+              label = "View: By AgeBand"
+            ),
+            list(
+              method = "update",
+              args = list(
+                list(visible = vis_stp),
+                list(annotations = list(), "yaxis.range" = list(0, max(df_stp$Vol, na.rm = TRUE) * 1.1))
+              ),
+              label = "View: By ICB"
+            ),
+            list(
+              method = "update",
+              args = list(
+                list(visible = vis_org),
+                list(annotations = list(), "yaxis.range" = list(0, max(df_org$Vol, na.rm = TRUE) * 1.1))
+              ),
+              label = "View: By Trust"
+            ),
+            list(
+              method = "update",
+              args = list(
+                list(visible = vis_site),
+                list(annotations = list(), "yaxis.range" = list(0, max(df_site$Vol, na.rm = TRUE) * 1.1))
+              ),
+              label = "View: By Site"
+            )
+          )
+        )
+      ),
+      annotations = list(latest_overall_annotation)
+    )
+}
+
+
+
+# Commentary Generation Function
+generate_age_commentary <- function(data, age_group) {
+  sub_df <- data |> 
+    filter(AgeBand == age_group, Grp != "Other") |>
+    arrange(desc(Total_Attendances)) |> 
+    mutate(Group_Lower = str_to_lower(Grp))
+  
+  top_pct <- sub_df$Percentage[1]*100
+  fraction_desc <- if (top_pct >= 50) "half" else if (top_pct >= 33.3) "a third" else if (top_pct >= 25) "a quarter" else "a fifth"
+  
+  sprintf(
+    "For the <b>%s</b> cohort, the primary driver was <b>%s</b>,
+    accounting for over %s (%.1f%%) of top-5 avoidable attendances, 
+    followed by %s (%.1f%%) and %s (%.1f%%).",
+    age_group,
+    str_to_title(sub_df$Group_Lower[1]),
+    fraction_desc,
+    top_pct,
+    sub_df$Group_Lower[2], sub_df$Percentage[2]*100,
+    sub_df$Group_Lower[3], sub_df$Percentage[3]*100
+  )
+}
+
+```
+
+
+```{r box updates}
+#| warning: false
+
+# # Boxes 
+
+create_dynamic_value_box <- function(metric_name, current_val, target_val, prev_val, lower_is_better, format_type) {
+  
+  # Determine target performance (Colour)
+  meets_target <- if(lower_is_better) current_val <= prev_val else current_val >= prev_val
+  box_theme <- if (meets_target) "success" else "warning"
+  
+  # Determine week-on-week movement (Icon & Delta string)
+  wow_diff <- current_val - prev_val
+  
+  if (wow_diff > 0) {
+    wow_icon <- bsicons::bs_icon("arrow-up-right-circle-fill")
+    direction_label <- "up"
+  } else if (wow_diff < 0) {
+    wow_icon <- bsicons::bs_icon("arrow-down-right-circle-fill")
+    direction_label <- "down"
+  } else {
+    wow_icon <- bsicons::bs_icon("dash-circle-fill")
+    direction_label <- "flat"
+  }
+  
+  # Map specific showcase icon based on metric_name
+  showcase_icon_name <- switch(
+   metric_name,
+    "Ambulance Arrivals"   = "truck",
+    "Over 45 Minutes (%)"  = "clock-history",
+    "Over 45 Minutes (#)"  = "hourglass-split",
+    "Over 30 Minutes (%)"  = "clock",
+    "Over 30 Minutes (#)"  = "hourglass",
+    "clipboard2-pulse"
+  )
+  
+  showcase_icon <- bsicons::bs_icon(showcase_icon_name)
+  
+  # Format displayed main value
+  formatted_val <- switch(
+    format_type,
+    "percent" = paste0(formatC(current_val, digits = 1, format = "f"), "%"),
+    "number"  = formatC(current_val, big.mark = ",", format = "d"),
+    "time"    = sprintf("%02d:%02d", floor(current_val), round((current_val %% 1) * 60)),
+    as.character(current_val)
+  )
+  
+  # Format WoW change string
+  formatted_diff <- switch(
+    format_type,
+    "percent" = paste0(sprintf("%+.1f", wow_diff), "% WoW"),
+    "number"  = paste0(sprintf("%+d", round(wow_diff)), " WoW"),
+    "time"    = paste0(sprintf("%+.1f", wow_diff), " mins WoW"),
+    paste0(sprintf("%+.1f", wow_diff), " WoW")
+  )
+  
+  # Render value box
+  bslib::value_box(
+    title = metric_name,
+    value = formatted_val,
+    htmltools::p(wow_icon, formatted_diff),
+    showcase = showcase_icon,
+    theme = box_theme
+  )
+}
+
+```
+
+## Priority 2 Overview
+
+::: columns
+```{r boxes build }
+
+# Generate a list of value box objects
+boxes <- purrr::pmap(p2_metrics_data, function(metric_name, current_val, target_val, prev_val, lower_is_better, format_type) {
+  create_dynamic_value_box(
+    metric_name     = metric_name,
+    current_val     = current_val,
+    target_val      = target_val,
+    prev_val        = prev_val,
+    lower_is_better = lower_is_better,
+    format_type     = format_type
+  )
+})
+
+# Render
+bslib::layout_column_wrap(
+  width = 1/5,
+  !!!boxes
+)
+
+```
+:::
+
+<small>*The boxes are colour-coded based on weekly directional performance, where green highlights a positive or improving outcome (a reduction in long waits) and orange indicates a negative or deteriorating trend (increases in total attendances, avoidable visits, and longer wait times) \[ Source : DCF Emergency Care NHSI Ambulance Dashboard Metrics \].*</small>
+
+::: {.callout-note collapse="true" style="background-color: #f0fff4; border-left-color: green;"}
+# Filtering Charts via the Legend
+
+<small>When multiple lines present, double-clicking a legend item in an R Plotly graph isolates that specific trace while hiding all others, and double-clicking again restores the visibility of the full data set.</small>
+:::
+
+## Ambulance Handovers
+
+<small>*Weekly trends & Spot-Week ambulance arrival activity, handover delays, and regional performance monitoring across South West NHS trusts*</small>
+
+::: {.panel-tabset .nav-pills}
+
+### Ambulance Arrivals
+
+```{r Ambulance Arrivals}
+
+# Define metrics configuration (with appropriate y-axis titles)
+metrics_info <- list(
+  list(col = "Arrivals", name = "Arrivals", title = "Ambulance Arrivals", yaxis = "Attendances", is_pct = FALSE, ticksuffix = NULL),
+  list(col = "Over30Mins", name = "Over 30 Mins", title = "Ambulance Handover Over 30 & 45 Minutes (Volume)", yaxis = "Number of Incidents", is_pct = FALSE, ticksuffix = NULL),
+  list(col = "Over45Mins", name = "Over 45 Mins", title = "Ambulance Handover Over 30 & 45 Minutes (Volume)", yaxis = "Number of Incidents", is_pct = FALSE, ticksuffix = NULL),
+  list(col = "PctOver30Mins", name = "Pct Over 30 Mins", title = "Percentage of Handovers Over 30 & 45 Minutes", yaxis = "Percentage (%)", is_pct = TRUE, ticksuffix = "%"),
+  list(col = "PctOver45Mins", name = "Pct Over 45 Mins", title = "Percentage of Handovers Over 30 & 45 Minutes", yaxis = "Percentage (%)", is_pct = TRUE, ticksuffix = "%")
+)
+
+# Data levels
+df_overall <- p2_spot |> 
+  filter(Level == "SW") |>
+  mutate(
+    PctOver30Mins = round(PctOver30Mins, 1),
+    PctOver45Mins = round(PctOver45Mins, 1)
+  )
+
+df_org <- p2_spot |> 
+  filter(Level == "Trust") |>
+  left_join(my_org_lookup |> select(Grp, Color), by = "Grp") |>
+  mutate(
+    PctOver30Mins = round(PctOver30Mins, 1),
+    PctOver45Mins = round(PctOver45Mins, 1),
+    Color = if_else(is.na(Color), "#1f77b4", Color)
+  )
+
+df_site <- p2_spot |> 
+  filter(Level == "Site") |>
+  left_join(my_org_lookup |> select(Grp, Color), by = "Grp") |>
+  mutate(
+    PctOver30Mins = round(PctOver30Mins, 1),
+    PctOver45Mins = round(PctOver45Mins, 1),
+    Color = if_else(is.na(Color), "#1f77b4", Color)
+  )
+
+unique_orgs <- unique(df_org$Grp)
+n_orgs <- length(unique_orgs)
+
+# Adjust based on your column name for sites (e.g., SiteName or SiteCode)
+unique_sites <- unique(df_site$Grp) 
+n_sites <- length(unique_sites)
+
+metrics_info <- list(
+  list(col = "Arrivals", name = "Arrivals", title = "Ambulance Arrivals", yaxis = "Attendances", is_pct = FALSE, ticksuffix = NULL),
+  list(col = "Over30Mins", name = "Over 30 Mins", title = "Ambulance Handover Over 30 & 45 Minutes (Volume)", yaxis = "Number of Incidents", is_pct = FALSE, ticksuffix = NULL),
+  list(col = "Over45Mins", name = "Over 45 Mins", title = "Ambulance Handover Over 30 & 45 Minutes (Volume)", yaxis = "Number of Incidents", is_pct = FALSE, ticksuffix = NULL),
+  list(col = "PctOver30Mins", name = "Pct Over 30 Mins", title = "Percentage of Handovers Over 30 & 45 Minutes", yaxis = "Percentage (%)", is_pct = TRUE, ticksuffix = "%"),
+  list(col = "PctOver45Mins", name = "Pct Over 45 Mins", title = "Percentage of Handovers Over 30 & 45 Minutes", yaxis = "Percentage (%)", is_pct = TRUE, ticksuffix = "%")
+)
+
+n_base <- length(metrics_info)
+n_trusts_total <- n_base * n_orgs
+n_sites_total <- n_base * n_sites
+n_benchmarks <- length(metrics_info)
+total_traces <- n_base + n_trusts_total + n_sites_total + n_benchmarks
+
+# Compute latest point annotations for SouthWest (Total view)
+latest_annotations <- list()
+for (i in seq_along(metrics_info)) {
+  m_info <- metrics_info[[i]]
+  latest_row <- df_overall |> filter(Week == max(Week))
+  val <- latest_row[[m_info$col]]
+  text_val <- if (m_info$is_pct) paste0(format(val, nsmall = 1), "%") else as.character(val)
+  
+  latest_annotations[[i]] <- list(
+    x = latest_row$Week,
+    y = val,
+    text = paste0("<b>", m_info$name, " (Total)</b>: ", text_val),
+    showarrow = TRUE,
+    arrowhead = 2,
+    arrowsize = 0.8,
+    ax = 30,
+    ay = -20,
+    font = list(size = 10),
+    bgcolor = "rgba(255, 255, 255, 0.85)",
+    bordercolor = "#1f77b4",
+    borderwidth = 1.5
+  )
+}
+
+# Build plot
+p <- plot_ly()
+
+# SouthWest (Total) solid traces
+for (i in seq_along(metrics_info)) {
+  m_info <- metrics_info[[i]]
+  p <- p |> add_trace(
+    data = df_overall, 
+    x = ~Week, 
+    y = as.formula(paste0("~", m_info$col)),
+    type = "scatter", 
+    mode = "lines+markers", 
+    name = paste0("Total (", m_info$name, ")"),
+    marker = list(size = 6, color = "#1f77b4"), 
+    line = list(color = "#1f77b4"), 
+    visible = (i == 1)
+  )
+}
+
+# Trust-level traces
+for (i in seq_along(metrics_info)) {
+  m_info <- metrics_info[[i]]
+  for (org in unique_orgs) {
+    df_sub <- df_org |> filter(Grp == org)
+    org_color <- unique(df_sub$Color)
+    if(length(org_color) == 0) org_color <- "#1f77b4"
+    
+    p <- p |> add_trace(
+      data = df_sub, 
+      x = ~Week, 
+      y = as.formula(paste0("~", m_info$col)),
+      type = "scatter", 
+      mode = "lines+markers", 
+      name = org,
+      marker = list(size = 6, color = org_color), 
+      line = list(color = org_color),
+      visible = FALSE
+    )
+  }
+}
+
+# Site-level traces
+for (i in seq_along(metrics_info)) {
+  m_info <- metrics_info[[i]]
+  for (st in unique_sites) {
+    df_sub <- df_site |> filter(Grp == st) 
+    site_color <- unique(df_sub$Color)
+    if(length(site_color) == 0) site_color <- "#1f77b4"
+    
+    p <- p |> add_trace(
+      data = df_sub, 
+      x = ~Week, 
+      y = as.formula(paste0("~", m_info$col)),
+      type = "scatter", 
+      mode = "lines+markers", 
+      name = st,
+      marker = list(size = 6, color = site_color), 
+      line = list(color = site_color),
+      visible = FALSE
+    )
+  }
+}
+
+# Add Dotted South West Benchmark Traces (Last traces)
+for (i in seq_along(metrics_info)) {
+  m_info <- metrics_info[[i]]
+  p <- p |> add_trace(
+    data = df_overall, 
+    x = ~Week, 
+    y = as.formula(paste0("~", m_info$col)),
+    type = "scatter", 
+    mode = "lines", 
+    name = paste0("South West (", m_info$name, ")"),
+    line = list(color = "#1f77b4", dash = "dot", width = 2),
+    visible = FALSE,
+    hoverinfo = "skip"
+  )
+}
+
+# Updated Helper to build visibility vectors including sites
+get_visibility <- function(metric_indices, view_type) {
+  vis <- rep(FALSE, total_traces)
+  
+  if (view_type == "total") {
+    vis[metric_indices] <- TRUE
+  } else if (view_type == "trust") {
+    for (m_idx in metric_indices) {
+      trust_start <- n_base + (m_idx - 1) * n_orgs + 1
+      trust_end <- n_base + m_idx * n_orgs
+      vis[trust_start:trust_end] <- TRUE
+      
+      benchmark_idx <- n_base + n_trusts_total + n_sites_total + m_idx
+      vis[benchmark_idx] <- TRUE
+    }
+  } else if (view_type == "site") {
+    for (m_idx in metric_indices) {
+      site_start <- n_base + n_trusts_total + (m_idx - 1) * n_sites + 1
+      site_end <- n_base + n_trusts_total + m_idx * n_sites
+      vis[site_start:site_end] <- TRUE
+      
+      benchmark_idx <- n_base + n_trusts_total + n_sites_total + m_idx
+      vis[benchmark_idx] <- TRUE
+    }
+  }
+  vis
+}
+
+# Apply Layout & Dropdown Menu with Site Options Added
+p <- p |> 
+  layout(
+    title = list(text = metrics_info[[1]]$title),
+    yaxis = list(title = list(text = metrics_info[[1]]$yaxis), ticksuffix = metrics_info[[1]]$ticksuffix),
+    xaxis = list(
+      title = "Week",
+      range = if (exists("start_date") && exists("end_date")) list(start_date, end_date) else NULL,
+      rangeslider = list(visible = TRUE),
+      rangeselector = list(
+        x = 0.75, 
+        y = 1.1, 
+        xanchor = "right",
+        yanchor = "top",
+        buttons = list(
+          list(count = 14, label = "Last 14 Days", step = "day", stepmode = "backward"),
+          list(count = 30, label = "Last 30 Days", step = "day", stepmode = "backward"),
+          list(count = 90, label = "Last 90 Days", step = "day", stepmode = "backward"),
+          list(step = "all", label = "All")
+        )
+      )
+    ),
+    updatemenus = list(
+      list(
+        type = "dropdown",
+        direction = "down",
+        x = -0.05,
+        y = 1.25,
+        xanchor = "left",
+        yanchor = "top",
+        buttons = list(
+          # Total Views
+          list(
+            method = "update",
+            args = list(
+              list(visible = get_visibility(1, "total")),
+              list(title = list(text = metrics_info[[1]]$title), yaxis = list(title = list(text = metrics_info[[1]]$yaxis), ticksuffix = metrics_info[[1]]$ticksuffix), annotations = list(latest_annotations[[1]]))
+            ),
+            label = "Arrivals (South West)"
+          ),
+          list(
+            method = "update",
+            args = list(
+              list(visible = get_visibility(c(2, 3), "total")),
+              list(title = list(text = metrics_info[[2]]$title), yaxis = list(title = list(text = metrics_info[[2]]$yaxis), ticksuffix = metrics_info[[2]]$ticksuffix), annotations = list(latest_annotations[[2]], latest_annotations[[3]]))
+            ),
+            label = "Minutes Over (South West)"
+          ),
+          list(
+            method = "update",
+            args = list(
+              list(visible = get_visibility(c(4, 5), "total")),
+              list(title = list(text = metrics_info[[4]]$title), yaxis = list(title = list(text = metrics_info[[4]]$yaxis), ticksuffix = metrics_info[[4]]$ticksuffix), annotations = list(latest_annotations[[4]], latest_annotations[[5]]))
+            ),
+            label = "Percent Minutes Over (South West)"
+          ),
+          # Trust Views
+          list(
+            method = "update",
+            args = list(
+              list(visible = get_visibility(2, "trust")),
+              list(title = list(text = metrics_info[[2]]$title), yaxis = list(title = list(text = metrics_info[[2]]$yaxis), ticksuffix = metrics_info[[2]]$ticksuffix), annotations = list())
+            ),
+            label = "Over 30 Mins (By Trust)"
+          ),
+          list(
+            method = "update",
+            args = list(
+              list(visible = get_visibility(4, "trust")),
+              list(title = list(text = metrics_info[[4]]$title), yaxis = list(title = list(text = metrics_info[[4]]$yaxis), ticksuffix = metrics_info[[4]]$ticksuffix), annotations = list())
+            ),
+            label = "Percent Over 30 Mins (By Trust)"
+          ),
+          list(
+            method = "update",
+            args = list(
+              list(visible = get_visibility(3, "trust")),
+              list(title = list(text = metrics_info[[3]]$title), yaxis = list(title = list(text = metrics_info[[3]]$yaxis), ticksuffix = metrics_info[[3]]$ticksuffix), annotations = list())
+            ),
+            label = "Over 45 Mins (By Trust)"
+          ),
+          list(
+            method = "update",
+            args = list(
+              list(visible = get_visibility(5, "trust")),
+              list(title = list(text = metrics_info[[5]]$title), yaxis = list(title = list(text = metrics_info[[5]]$yaxis), ticksuffix = metrics_info[[5]]$ticksuffix), annotations = list())
+            ),
+            label = "Percent Over 45 Mins (By Trust)"
+          ),
+          # Site Views
+          list(
+            method = "update",
+            args = list(
+              list(visible = get_visibility(2, "site")),
+              list(title = list(text = metrics_info[[2]]$title), yaxis = list(title = list(text = metrics_info[[2]]$yaxis), ticksuffix = metrics_info[[2]]$ticksuffix), annotations = list())
+            ),
+            label = "Over 30 Mins (By Site)"
+          ),
+          list(
+            method = "update",
+            args = list(
+              list(visible = get_visibility(4, "site")),
+              list(title = list(text = metrics_info[[4]]$title), yaxis = list(title = list(text = metrics_info[[4]]$yaxis), ticksuffix = metrics_info[[4]]$ticksuffix), annotations = list())
+            ),
+            label = "Percent Over 30 Mins (By Site)"
+          ),
+          list(
+            method = "update",
+            args = list(
+              list(visible = get_visibility(3, "site")),
+              list(title = list(text = metrics_info[[3]]$title), yaxis = list(title = list(text = metrics_info[[3]]$yaxis), ticksuffix = metrics_info[[3]]$ticksuffix), annotations = list())
+            ),
+            label = "Over 45 Mins (By Site)"
+          ),
+          list(
+            method = "update",
+            args = list(
+              list(visible = get_visibility(5, "site")),
+              list(title = list(text = metrics_info[[5]]$title), yaxis = list(title = list(text = metrics_info[[5]]$yaxis), ticksuffix = metrics_info[[5]]$ticksuffix), annotations = list())
+            ),
+            label = "Percent Over 45 Mins (By Site)"
+          )
+        )
+      )
+    ),
+    annotations = list(latest_annotations[[1]])
+  )
+
+p
+
+```
+
+*Percentage of major A&E visits that resulted in a hospital bed admission each week.*
+
+### Six-Week Trend Comparison
+```{r six table}
+p2_trend <- p2_spot |>
+  filter(Level == "Trust") |>
+  select(
+    Week,
+    Trust = Grp,
+    Arrivals,
+    Over30Mins,
+    Over45Mins
+  ) |>
+  pivot_longer(
+    cols = c(Arrivals, Over30Mins, Over45Mins),
+    names_to = "KPI",
+    values_to = "Value"
+  ) |>
+  group_by(Trust, KPI) |>
+  arrange(Week, .by_group = TRUE) |>
+  mutate(
+    PreviousWeek = lag(Value),
+    Avg6Weeks = slide_dbl(
+      Value,
+      mean,
+      .before = 5,
+      .complete = TRUE
+    ),
+    ChangeVs6WeekAvg = Value - Avg6Weeks
+  ) |>
+  slice_tail(n = 6) |>
+  mutate(
+    WeekNumber = row_number(),
+    WeekLabel = paste0("W", WeekNumber)
+  ) |>
+  ungroup()
+
+p2_trend_summary <- p2_trend |>
+  group_by(Trust, KPI) |>
+  summarise(
+    LatestWeek = last(Value),
+    PreviousWeek = last(PreviousWeek),
+    Avg6Weeks = round(last(Avg6Weeks), 1),
+    ChangeVs6WeekAvg = round(last(ChangeVs6WeekAvg), 1),
+    SixWeekTrend = paste(Value, collapse = " → "),
+    .groups = "drop"
+  ) |>   mutate_all(as.factor)
+ 
+datatable(
+  p2_trend_summary,
+  rownames = FALSE,
+  filter = "top",
+  extensions = "Buttons",
+  colnames = c(
+    "NHS Trust",
+    "KPI",
+    "Latest Week",
+    "Previous Week",
+    "6-Week Average",
+    "Change vs 6-Week Avg",
+    "6-Week Trend"
+  ),
+  options = list(
+    pageLength = 15,
+    scrollX = TRUE,
+    dom = "Blfrtip",
+    buttons = c("copy", "csv", "excel"),
+    columnDefs = list(
+      list(className = "dt-center", targets = "_all")
+      ),
+    initComplete = JS(
+      "function(settings, json) {",
+      "$(this.api().table().container()).css({'font-size': '12px'});",
+      "}"
+    )
+  )
+)
+
+```
+
+### Trust Performance Table
+```{r trust table}
+p2_spot |>
+  filter(Level == "Trust") |>
+  mutate(
+    PctOver30Mins = round(PctOver30Mins, 1),
+    PctOver45Mins = round(PctOver45Mins, 1)
+  ) |>
+  select(
+    Week, Trust = Grp, Arrivals,
+    Over30Mins, Over45Mins,
+    TotalTimeMins, AverageHandoverDelay,
+    PctOver30Mins, PctOver45Mins
+  ) |>
+  arrange(desc(Week), Trust) |>
+  mutate_all(as.factor) |> 
+  
+  datatable(
+    rownames = FALSE,
+    filter = "top",
+    extensions = c("Buttons"),
+    colnames = c(
+      "Week Ending" = "Week",
+      "NHS Trust" = "Trust",
+      "Ambulance Arrivals" = "Arrivals",
+      "Over 30 Mins (#)" = "Over30Mins",
+      "Over 45 Mins (#)" = "Over45Mins",
+      "Total Handover Time (Mins)" = "TotalTimeMins",
+      "Average Handover Delay (Mins)" = "AverageHandoverDelay",
+      "Over 30 Mins (%)" = "PctOver30Mins",
+      "Over 45 Mins (%)" = "PctOver45Mins"
+    ),
+    options = list(
+      pageLength = 5,
+      lengthMenu = list(
+        c(5, 10, 25, 50, -1),
+        c("5", "10", "25", "50", "All")
+      ),
+      autoWidth = TRUE,
+      dom = "Blfrtip",
+      buttons = c("copy", "csv", "excel", "pdf"),
+      columnDefs = list(
+        list(className = "dt-center", targets = "_all")
+        ),
+      initComplete = JS(
+        "function(settings, json) {",
+        "$(this.api().table().container()).css({'font-size': '12px'});",
+        "}"
+      )
+    )
+  ) |>
+  formatCurrency(
+    columns = c("Over 30 Mins (%)", "Over 45 Mins (%)"),
+    currency = "%",
+    digits = 1,
+    before = FALSE
+  ) |> 
+  formatDate(
+    "Week Ending",
+    method = "toLocaleDateString",
+    params = list("en-GB")
+  )
+
+```
+
+### Site Performance Table
+```{r site table}
+p2_spot |>
+  filter(Level == "Site") |>
+  mutate(
+    PctOver30Mins = round(PctOver30Mins, 1),
+    PctOver45Mins = round(PctOver45Mins, 1)
+  ) |>
+  select(
+    Week, Trust = Grp, Arrivals,
+    Over30Mins, Over45Mins,
+    TotalTimeMins, AverageHandoverDelay,
+    PctOver30Mins, PctOver45Mins
+  ) |>
+  arrange(desc(Week), Trust) |>
+  mutate_all(as.factor) |> 
+  
+  datatable(
+    rownames = FALSE,
+    filter = "top",
+    extensions = c("Buttons"),
+    colnames = c(
+      "Week Ending" = "Week",
+      "NHS Site" = "Trust",
+      "Ambulance Arrivals" = "Arrivals",
+      "Over 30 Mins (#)" = "Over30Mins",
+      "Over 45 Mins (#)" = "Over45Mins",
+      "Total Handover Time (Mins)" = "TotalTimeMins",
+      "Average Handover Delay (Mins)" = "AverageHandoverDelay",
+      "Over 30 Mins (%)" = "PctOver30Mins",
+      "Over 45 Mins (%)" = "PctOver45Mins"
+    ),
+    options = list(
+      pageLength = 5,
+      lengthMenu = list(
+        c(5, 10, 25, 50, -1),
+        c("5", "10", "25", "50", "All")
+      ),
+      autoWidth = TRUE,
+      dom = "Blfrtip",
+      buttons = c("copy", "csv", "excel", "pdf"),
+      columnDefs = list(
+        list(className = "dt-center", targets = "_all")
+        ),
+      initComplete = JS(
+        "function(settings, json) {",
+        "$(this.api().table().container()).css({'font-size': '12px'});",
+        "}"
+      )
+    )
+  ) |>
+  formatCurrency(
+    columns = c("Over 30 Mins (%)", "Over 45 Mins (%)"),
+    currency = "%",
+    digits = 1,
+    before = FALSE
+  ) |> 
+  formatDate(
+    "Week Ending",
+    method = "toLocaleDateString",
+    params = list("en-GB")
+  )
+
+```
+
+:::
+
+## Ambulance Arrivals
+
+::: {.panel-tabset .nav-pills}
+
+### Ambulance Arrivals Discharged (%)
+
+```{r Ambulance Arrivals Discharged}
+
+# Ambulance  
+
+# All
+df_overall <- df_ambulance_final |> filter(Tree == "All")
+# Week + AgeBand
+df_ageband <- df_ambulance_final |> filter(Tree == "Ageband")
+# Week + ICB
+df_stp <- df_ambulance_final |> filter(Tree == "ICB")
+# Week + Trust (joined with color lookup)
+df_org <- df_ambulance_final |> 
+  filter(Tree == "Trust") |>
+  left_join(my_org_lookup |> select(Grp, Color), by = "Grp") |>
+  mutate(Color = if_else(is.na(Color), "#1f77b4", Color))
+
+# Determine unique categories
+unique_agebands <- unique(df_ageband$Grp)
+n_agebands <- length(unique_agebands)
+
+unique_stps <- unique(df_stp$Grp)
+n_stps <- length(unique_stps)
+
+unique_orgs <- unique(df_org$Grp)
+n_orgs <- length(unique_orgs)
+
+# Configure visibility vectors for dynamic dropdown
+vis_overall <- c(TRUE,  rep(FALSE, n_agebands), rep(FALSE, n_stps), rep(FALSE, n_orgs), FALSE)
+vis_ageband <- c(FALSE, rep(TRUE, n_agebands),  rep(FALSE, n_stps), rep(FALSE, n_orgs), TRUE)
+vis_stp     <- c(FALSE, rep(FALSE, n_agebands), rep(TRUE, n_stps),  rep(FALSE, n_orgs), TRUE)
+vis_org     <- c(FALSE, rep(FALSE, n_agebands), rep(FALSE, n_stps), rep(TRUE, n_orgs),  TRUE)
+
+# Extract latest point annotation for "South West"
+latest_overall <- df_overall |> 
+  filter(Week == max(Week))
+
+latest_overall_annotation <- list(
+  x = latest_overall$Week,
+  y = latest_overall$Conversion_Rate_Pct,
+  text = paste0("<b>Total</b>: ", scales::percent(latest_overall$Conversion_Rate_Pct / 100, accuracy = 0.1)),
+  showarrow = TRUE,
+  arrowhead = 2,
+  arrowsize = 0.8,
+  ax = 30,
+  ay = -20,
+  font = list(size = 10),
+  bgcolor = "rgba(255, 255, 255, 0.85)",
+  bordercolor = "#1f77b4",
+  borderwidth = 1.5
+)
+
+# Extract latest points annotations for "AgeBand"
+latest_ageband <- df_ageband |> 
+  group_by(Grp) |> 
+  filter(Week == max(Week)) |> 
+  ungroup()
+
+latest_ageband_annotations <- lapply(1:nrow(latest_ageband), function(i) {
+  row <- latest_ageband[i, ]
+  band_color <- if (exists("age_palette")) unname(age_palette[as.character(row$Grp)]) else NA
+  if (is.na(band_color)) band_color <- "#cccccc"
+  list(
+    x = row$Week,
+    y = row$Conversion_Rate_Pct,
+    text = paste0("<b>", row$Grp, "</b>: ", scales::percent(row$Conversion_Rate_Pct / 100, accuracy = 0.1)),
+    showarrow = TRUE,
+    arrowhead = 2,
+    arrowsize = 0.8,
+    ax = 30,
+    ay = -20,
+    font = list(size = 10),
+    bgcolor = "rgba(255, 255, 255, 0.85)",
+    bordercolor = band_color,
+    borderwidth = 1.5
+  )
+})
+
+# Build plot
+p <- plot_ly() |> 
+  # Trace 1: Total (Solid)
+  add_trace(
+    data = df_overall,
+    x = ~Week,
+    y = ~Conversion_Rate_Pct,
+    type = "scatter",
+    mode = "lines+markers",
+    name = "Total",
+    marker = list(size = 6),
+    line = list(color = "#1f77b4"),
+    visible = TRUE
+  )
+
+# Traces 2+: By AgeBand
+for (band in unique_agebands) {
+  df_sub <- df_ageband |> filter(Grp == band)
+  band_color <- if (exists("age_palette")) unname(age_palette[as.character(band)]) else NA
+  if (is.na(band_color)) band_color <- "#1f77b4"
+  
+  p <- p |> 
+    add_trace(
+      data = df_sub,
+      x = ~Week,
+      y = ~Conversion_Rate_Pct,
+      type = "scatter",
+      mode = "lines+markers",
+      name = band,
+      marker = list(size = 6, color = band_color),
+      line = list(color = band_color),
+      visible = FALSE
+    )
+}
+
+# Traces By STP
+for (stp_item in unique_stps) {
+  df_sub <- df_stp |> filter(Grp == stp_item)
+  
+  p <- p |> 
+    add_trace(
+      data = df_sub,
+      x = ~Week,
+      y = ~Conversion_Rate_Pct,
+      type = "scatter",
+      mode = "lines+markers",
+      name = stp_item,
+      line = list(color = icb_palette[stp_item]),
+      marker = list(size = 6, color = icb_palette[stp_item]),
+      visible = FALSE
+    )
+}
+
+# Traces By Organisation (Using mapped colors from my_org_lookup)
+for (org in unique_orgs) {
+  df_sub <- df_org |> filter(Grp == org)
+  org_color <- unique(df_sub$Color)
+  if(length(org_color) == 0) org_color <- "#1f77b4"
+  
+  p <- p |> 
+    add_trace(
+      data = df_sub,
+      x = ~Week,
+      y = ~Conversion_Rate_Pct,
+      type = "scatter",
+      mode = "lines+markers",
+      name = org,
+      marker = list(size = 6, color = org_color),
+      line = list(color = org_color),
+      visible = FALSE
+    )
+}
+
+# Final Trace: Dotted Total Region (visible on breakdown views)
+p <- p |> 
+  add_trace(
+    data = df_overall,
+    x = ~Week,
+    y = ~Conversion_Rate_Pct,
+    type = "scatter",
+    mode = "lines",
+    name = "South West",
+    line = list(color = "#1f77b4", dash = "dot", width = 2),
+    visible = FALSE,
+    hoverinfo = "skip"
+  )
+
+# Apply Layout & Updatemenus
+p |> 
+  layout(
+    title = list(text = "Percentage of Ambulance Arrivals Discharged Home"),
+    yaxis = list(title = list(text = "Attendances"), ticksuffix = "%"),
+    xaxis = list(
+      title = "Week",
+      range = if (exists("start_date") && exists("end_date")) list(start_date, end_date) else NULL,
+      rangeslider = list(visible = TRUE),
+      rangeselector = list(
+        x = 0.75, 
+        y = 1.1, 
+        xanchor = "right",
+        yanchor = "top",
+        buttons = list(
+          list(count = 14, label = "Last 14 Days", step = "day", stepmode = "backward"),
+          list(count = 30, label = "Last 30 Days", step = "day", stepmode = "backward"),
+          list(count = 90, label = "Last 90 Days", step = "day", stepmode = "backward"),
+          list(step = "all", label = "All")
+        )
+      )
+    ),
+    updatemenus = list(
+      list(
+        type = "dropdown",
+        direction = "down",
+        x = -0.05,
+        y = 1.25,
+        xanchor = "left",
+        yanchor = "top",
+        buttons = list(
+          list(
+            method = "update",
+            args = list(
+              list(visible = vis_overall),
+              list(annotations = list(latest_overall_annotation))
+            ),
+            label = "View: South West"
+          ),
+          list(
+            method = "update",
+            args = list(
+              list(visible = vis_ageband),
+              list(annotations = c(latest_ageband_annotations)) 
+            ),
+            label = "View: By AgeBand"
+          ),
+          list(
+            method = "update",
+            args = list(
+              list(visible = vis_stp),
+              list(annotations = list())
+            ),
+            label = "View: By ICB"
+          ),
+          list(
+            method = "update",
+            args = list(
+              list(visible = vis_org),
+              list(annotations = list())
+            ),
+            label = "View: By Trust"
+          )
+        )
+      )
+    ),
+    annotations = list(latest_overall_annotation) 
+  )
+
+```
+
+### Integrated Care Board By Age
+```{r}
+
+# Data
+
+# All region-level total data
+df_dw <- df_ambulance_final |> filter(Tree == "All")
+
+# Age 
+df_plot <- df_ambulance_clean |>
+  filter(!is.na(ICB)) |>
+  group_by(Week, ICB = Stp, AgeBand) |>
+  summarise(Type1_ambulance = n(), Type1_Discharge = sum(EcdsGroup1 == "Discharged", na.rm = TRUE), .groups = "drop") |>
+  mutate(Conversion_Rate_Pct = if_else(Type1_ambulance > 0, 100 * Type1_Discharge / Type1_ambulance,  NA_real_))
+
+# Generate all ICB graphs
+icbs <- sort(unique(df_plot$ICB))
+
+plots <- lapply(icbs, function(icb) {
+  ambulance_plot_icb(icb, data = df_plot)
+})
+
+names(plots) <- icbs
+
+# Display all graphs in Quarto HTML
+htmltools::tagList(
+  lapply(icbs, function(icb) {
+    
+    htmltools::tagList(
+      htmltools::tags$h3(icb),
+      plots[[icb]],
+      htmltools::tags$br()
+    )
+    
+  })
+)
+
+```
+
+:::
+
+
+## Avoidable Ambulance 
+
+::: {.panel-tabset .nav-pills}
+### Total Avoidable Attendances
+
+```{r}
+
+#| echo: false
+#| warning: false
+#| 
+
+plot_attendance_summary(summary_df_avoidable_amb, "Total Volume Of Avoidable Attendances & By Age", "Avoidable Attendances")
+
+```
+
+### Percentage Of Avoidable
+
+```{r}
+### Percentage Of Avoidable  euandj
+
+#| echo: false
+#| warning: false
+
+lookup_grp <- my_org_lookup |>
+  select(Grp, Color) |>
+  distinct(Grp, .keep_all = TRUE)
+
+lookup_icb <- my_org_lookup |>
+  select(ICB_Name, Color) |>
+  distinct(ICB_Name, .keep_all = TRUE)
+
+total_color <- lookup_grp |>
+  filter(Grp == "Southwest") |>
+  pull(Color)
+total_color <- if (length(total_color) > 0 && !is.na(total_color[1])) total_color[1] else "#1f77b4"
+
+# Total
+df_overall <- summary_df_amb |>
+  group_by(Week) |>
+  summarise(Attendances = sum(Attendances, na.rm = TRUE), .groups = "drop") |>
+  inner_join(
+    summary_df_avoidable_amb |>
+      group_by(Week) |>
+      summarise(Avoid = sum(Attendances, na.rm = TRUE), .groups = "drop"),
+    by = "Week"
+  ) |>
+  mutate(pct_avoidable = (Avoid / Attendances) * 100)
+
+# Age
+df_ageband <- summary_df_amb |>
+  group_by(Week, AgeBand) |>
+  summarise(Attendances = sum(Attendances, na.rm = TRUE), .groups = "drop") |>
+  inner_join(
+    summary_df_avoidable_amb |>
+      group_by(Week, AgeBand) |>
+      summarise(Avoid = sum(Attendances, na.rm = TRUE), .groups = "drop"),
+    by = c("Week", "AgeBand")
+  ) |>
+  mutate(pct_avoidable = (Avoid / Attendances) * 100)
+
+# ICB
+df_stp <- summary_df_amb |>
+  mutate(
+    Stp_full = Stp,
+    ICB = if_else(nchar(Stp) > 32, stringr::str_trunc(Stp, width = 32, side = "right", ellipsis = "..."), Stp)
+  ) |>
+  left_join(lookup_icb, by = c("Stp_full" = "ICB_Name")) |>
+  mutate(Color = if_else(is.na(Color), total_color, Color)) |>
+  group_by(Week, ICB, Color) |>
+  summarise(Attendances = sum(Attendances, na.rm = TRUE), .groups = "drop") |>
+  inner_join(
+    summary_df_avoidable_amb |>
+      mutate(ICB = if_else(nchar(Stp) > 32, stringr::str_trunc(Stp, width = 32, side = "right", ellipsis = "..."), Stp)) |>
+      group_by(Week, ICB) |>
+      summarise(Avoid = sum(Attendances, na.rm = TRUE), .groups = "drop"),
+    by = c("Week", "ICB")
+  ) |>
+  mutate(pct_avoidable = (Avoid / Attendances) * 100)
+
+# Trust
+df_org <- summary_df_amb |>
+  left_join(lookup_grp, by = c("Trust" = "Grp")) |>
+  mutate(Color = if_else(is.na(Color), total_color, Color)) |>
+  group_by(Week, Trust, Color) |>
+  summarise(Attendances = sum(Attendances, na.rm = TRUE), .groups = "drop") |>
+  inner_join(
+    summary_df_avoidable_amb |>
+      group_by(Week, Trust) |>
+      summarise(Avoid = sum(Attendances, na.rm = TRUE), .groups = "drop"),
+    by = c("Week", "Trust")
+  ) |>
+  mutate(pct_avoidable = (Avoid / Attendances) * 100)
+
+# Site
+df_site <- summary_df_amb |>
+  left_join(lookup_grp, by = c("Site" = "Grp")) |>
+  mutate(Color = if_else(is.na(Color), total_color, Color)) |>
+  group_by(Week, Site, Color) |>
+  summarise(Attendances = sum(Attendances, na.rm = TRUE), .groups = "drop") |>
+  inner_join(
+    summary_df_avoidable_amb |>
+      group_by(Week, Site) |>
+      summarise(Avoid = sum(Attendances, na.rm = TRUE), .groups = "drop"),
+    by = c("Week", "Site")
+  ) |>
+  mutate(pct_avoidable = (Avoid / Attendances) * 100)
+
+# Determine unique categories and lookup colours
+unique_agebands <- unique(df_ageband$AgeBand)
+n_agebands <- length(unique_agebands)
+
+stp_colors_df <- df_stp |>
+  distinct(ICB, Color)
+unique_stps <- stp_colors_df$ICB
+n_stps <- length(unique_stps)
+
+org_colors_df <- df_org |>
+  distinct(Trust, Color)
+unique_orgs <- org_colors_df$Trust
+n_orgs <- length(unique_orgs)
+
+site_colors_df <- df_site |>
+  distinct(Site, Color)
+unique_sites <- site_colors_df$Site
+n_sites <- length(unique_sites)
+
+age_fallback <- if (n_agebands > 0) grDevices::hcl.colors(n_agebands, palette = "Dark 3") else character(0)
+
+# Trace order: Total (1), AgeBand (n_agebands), ICB (n_stps), Trust (n_orgs), Site (n_sites), South West dotted ref (1)
+vis_overall <- c(TRUE,  rep(FALSE, n_agebands), rep(FALSE, n_stps), rep(FALSE, n_orgs), rep(FALSE, n_sites), FALSE)
+vis_ageband <- c(FALSE, rep(TRUE, n_agebands),  rep(FALSE, n_stps), rep(FALSE, n_orgs), rep(FALSE, n_sites), TRUE)
+vis_stp     <- c(FALSE, rep(FALSE, n_agebands), rep(TRUE, n_stps),  rep(FALSE, n_orgs), rep(FALSE, n_sites), TRUE)
+vis_org     <- c(FALSE, rep(FALSE, n_agebands), rep(FALSE, n_stps), rep(TRUE, n_orgs),  rep(FALSE, n_sites), TRUE)
+vis_site    <- c(FALSE, rep(FALSE, n_agebands), rep(FALSE, n_stps), rep(FALSE, n_orgs), rep(TRUE, n_sites),  TRUE)
+
+# Extract latest point annotation for "Total Only"
+latest_overall <- df_overall |>
+  filter(Week == max(Week, na.rm = TRUE))
+
+latest_overall_annotation <- list(
+  x = latest_overall$Week,
+  y = latest_overall$pct_avoidable,
+  text = paste0("<b>Total</b>: ", scales::percent(latest_overall$pct_avoidable / 100, accuracy = 0.1)),
+  showarrow = TRUE,
+  arrowhead = 2,
+  arrowsize = 0.8,
+  ax = 30,
+  ay = -20,
+  font = list(size = 10),
+  bgcolor = "rgba(255, 255, 255, 0.85)",
+  bordercolor = total_color,
+  borderwidth = 1.5
+)
+
+# Extract latest points annotations for "AgeBand"
+latest_ageband <- df_ageband |>
+  group_by(AgeBand) |>
+  filter(Week == max(Week, na.rm = TRUE)) |>
+  ungroup()
+
+latest_ageband_annotations <- lapply(seq_len(nrow(latest_ageband)), function(i) {
+  row <- latest_ageband[i, ]
+  idx <- match(row$AgeBand, unique_agebands)
+  band_color <- if (exists("age_palette") && as.character(row$AgeBand) %in% names(age_palette)) {
+    unname(age_palette[as.character(row$AgeBand)])
+  } else if (!is.na(idx) && length(age_fallback) >= idx) {
+    age_fallback[idx]
+  } else {
+    "#cccccc"
+  }
+  list(
+    x = row$Week,
+    y = row$pct_avoidable,
+    text = paste0("<b>", row$AgeBand, "</b>: ", scales::percent(row$pct_avoidable / 100, accuracy = 0.1)),
+    showarrow = TRUE,
+    arrowhead = 2,
+    arrowsize = 0.8,
+    ax = 30,
+    ay = -20,
+    font = list(size = 10),
+    bgcolor = "rgba(255, 255, 255, 0.85)",
+    bordercolor = band_color,
+    borderwidth = 1.5
+  )
+})
+
+# Build plot
+p <- plot_ly() |>
+  # Trace 1: Total
+  add_trace(
+    data = df_overall,
+    x = ~Week,
+    y = ~pct_avoidable,
+    type = "scatter",
+    mode = "lines+markers",
+    name = "Total",
+    marker = list(size = 6, color = total_color),
+    line = list(color = total_color),
+    visible = TRUE
+  )
+
+# Traces 2+: By AgeBand
+for (i in seq_along(unique_agebands)) {
+  band <- unique_agebands[i]
+  df_sub <- df_ageband |> filter(AgeBand == band)
+  band_color <- if (exists("age_palette") && as.character(band) %in% names(age_palette)) {
+    unname(age_palette[as.character(band)])
+  } else {
+    age_fallback[i]
+  }
+
+  p <- p |>
+    add_trace(
+      data = df_sub,
+      x = ~Week,
+      y = ~pct_avoidable,
+      type = "scatter",
+      mode = "lines+markers",
+      name = band,
+      marker = list(size = 6, color = band_color),
+      line = list(color = band_color),
+      visible = FALSE
+    )
+}
+
+# Traces By STP
+for (i in seq_along(unique_stps)) {
+  stp_item <- unique_stps[i]
+  stp_color <- stp_colors_df$Color[i]
+  df_sub <- df_stp |> filter(ICB == stp_item)
+
+  p <- p |>
+    add_trace(
+      data = df_sub,
+      x = ~Week,
+      y = ~pct_avoidable,
+      type = "scatter",
+      mode = "lines+markers",
+      name = stp_item,
+      line = list(color = stp_color),
+      marker = list(size = 6, color = stp_color),
+      visible = FALSE
+    )
+}
+
+# Traces By Organisation
+for (i in seq_along(unique_orgs)) {
+  org <- unique_orgs[i]
+  org_color <- org_colors_df$Color[i]
+  df_sub <- df_org |> filter(Trust == org)
+
+  p <- p |>
+    add_trace(
+      data = df_sub,
+      x = ~Week,
+      y = ~pct_avoidable,
+      type = "scatter",
+      mode = "lines+markers",
+      name = org,
+      line = list(color = org_color),
+      marker = list(size = 6, color = org_color),
+      visible = FALSE
+    )
+}
+
+# Traces By Site
+for (i in seq_along(unique_sites)) {
+  site <- unique_sites[i]
+  site_color <- site_colors_df$Color[i]
+  df_sub <- df_site |> filter(Site == site)
+
+  p <- p |>
+    add_trace(
+      data = df_sub,
+      x = ~Week,
+      y = ~pct_avoidable,
+      type = "scatter",
+      mode = "lines+markers",
+      name = site,
+      line = list(color = site_color),
+      marker = list(size = 6, color = site_color),
+      visible = FALSE
+    )
+}
+
+# Dotted South West reference trace for non-Total views
+p <- p |>
+  add_trace(
+    data = df_overall,
+    x = ~Week,
+    y = ~pct_avoidable,
+    type = "scatter",
+    mode = "lines",
+    name = "South West",
+    line = list(color = total_color, dash = "dot", width = 2),
+    visible = FALSE
+  )
+
+# Apply Layout & Updatemenus
+p |>
+  layout(
+    title = list(text = "Proportion of Avoidable ED Attendances (%)"),
+    yaxis = list(
+      title = list(text = "Avoidable ED Attendances (%)"),
+      ticksuffix = "%"
+    ),
+    xaxis = list(
+      title = "Week",
+      range = if (exists("start_date") && exists("end_date")) list(start_date, end_date) else NULL,
+      rangeslider = list(visible = TRUE),
+      rangeselector = list(
+        x = 0.75,
+        y = 1.1,
+        xanchor = "right",
+        yanchor = "top",
+        buttons = list(
+          list(count = 14, label = "Last 14 Days", step = "day", stepmode = "backward"),
+          list(count = 30, label = "Last 30 Days", step = "day", stepmode = "backward"),
+          list(count = 90, label = "Last 90 Days", step = "day", stepmode = "backward"),
+          list(step = "all", label = "All")
+        )
+      )
+    ),
+    updatemenus = list(
+      list(
+        type = "dropdown",
+        direction = "down",
+        x = -0.05,
+        y = 1.25,
+        xanchor = "left",
+        yanchor = "top",
+        buttons = list(
+          list(
+            method = "update",
+            args = list(
+              list(visible = vis_overall),
+              list(annotations = list(latest_overall_annotation))
+            ),
+            label = "View: Total Only"
+          ),
+          list(
+            method = "update",
+            args = list(
+              list(visible = vis_ageband),
+              list(annotations = c(latest_ageband_annotations))
+            ),
+            label = "View: By AgeBand"
+          ),
+          list(
+            method = "update",
+            args = list(
+              list(visible = vis_stp),
+              list(annotations = list())
+            ),
+            label = "View: By ICB"
+          ),
+          list(
+            method = "update",
+            args = list(
+              list(visible = vis_org),
+              list(annotations = list())
+            ),
+            label = "View: By Trust"
+          ),
+          list(
+            method = "update",
+            args = list(
+              list(visible = vis_site),
+              list(annotations = list())
+            ),
+            label = "View: By Site"
+          )
+        )
+      )
+    ),
+    annotations = list(latest_overall_annotation)
+  )
+
+
+```
+
+### Chief Complaint (Summary Level)
+
+```{r}
+#| echo: false
+#| warning: false
+
+# Avoidable Attendances By Chief Complaint
+
+# Distinct
+df_colors <- df_spot_amb |> 
+  filter(Grp != "Other") |> 
+  filter(DataType == "Avoid_Attendances_Avg") |> 
+  distinct(Grp) |> 
+  mutate(color = custom_colors[1:n()])
+
+# Add Colours
+df_bar_data <- df_spot_amb |> 
+  filter(Grp != "Other") |> 
+  filter(DataType == "Avoid_Attendances_Avg") |> 
+  left_join(df_colors, by = "Grp")
+
+color_palette <- setNames(df_colors$color, df_colors$Grp)
+
+# Function
+create_sorted_bar_chart <- function(data_subset, age_band, show_leg = FALSE) {
+  data_sorted <- data_subset |> 
+    filter(AgeBand == age_band) |> 
+    arrange(desc(Total_Attendances)) |> 
+    mutate(Grp = factor(Grp, levels = rev(Grp)))
+  
+  plot_ly(
+    data = data_sorted,
+    y = ~Grp,
+    x = ~Total_Attendances,
+    color = ~Grp,
+    colors = color_palette,
+    type = "bar",
+    orientation = "h",
+    text = ~paste0(round(Percentage * 100, 1), "%"),
+    textposition = "inside",
+    insidetextfont = list(color = "#FFFFFF", size = 12),
+    hoverinfo = "x+y",
+    showlegend = show_leg
+  ) |> 
+    layout(
+      annotations = list(
+        x = 0.5, y = 1.05, text = paste0("<b>", age_band, " Years</b>"), 
+        showarrow = FALSE, xref = "paper", yref = "paper", font = list(size = 14)
+      ),
+      yaxis = list(title = ""),
+      xaxis = list(title = "")
+    )
+}
+
+# Generate 3 ordered bar plots
+p1 <- create_sorted_bar_chart(df_bar_data, "0-18", show_leg = TRUE)
+p2 <- create_sorted_bar_chart(df_bar_data, "19-64", show_leg = FALSE)
+p3 <- create_sorted_bar_chart(df_bar_data, "75+", show_leg = FALSE)
+
+# Combine into side-by-side horizontal bar subplots
+subplot(p1, p2, p3, nrows = 1, shareX = TRUE, shareY = FALSE, margin = 0.05) |> 
+  layout(
+    title = list(
+      text = paste0(
+        "<b>Average Weekly Avoidable Attendances by Chief Complaint (Last 6 Weeks to ", format(max(df_ambulance_clean$Week, na.rm = TRUE), "%d %b %Y"),
+        ")</b><br><sup>Top 5 primary drivers calculated independently for each age demographic</sup>"
+      ),
+      x = 0,
+      font = list(family = "Arial, sans-serif", size = 16, color = "#212529")
+    ),
+    xaxis2 = list(title = "6 Week Average Attendances"), 
+    showlegend = FALSE,
+    margin = list(l = 80, r = 10, t = 80, b = 60)
+  )
+
+```
+
+```{r Commentary 1}
+#| warning: false
+
+# Data 
+dfc1 <- df_spot_amb |> 
+  filter(DataType == "Avoid_Attendances_Avg") # HERE !!
+
+# Strings for Each Demography
+commentary_0_18  <- generate_age_commentary(dfc1, "0-18")
+commentary_19_64 <- generate_age_commentary(dfc1, "19-64")
+commentary_75_plus <- generate_age_commentary(dfc1, "75+")
+
+# Combine
+commentary_summary <- paste(commentary_0_18, commentary_19_64, commentary_75_plus, sep = "<br><br>")
+
+```
+
+`r commentary_summary`
+
+*The "Other" category aggregates a wide variety of low-volume chief complaints and individual clinical outliers; while its cumulative total forms a significant percentage of overall ED attendance, no single driver within it holds individual operational significance. (Currently hidden from view)*
+  
+### Chief Complaint
+  
+```{r}
+#| echo: false
+#| warning: false
+
+# Avoidable Attendances By Chief Complaint
+
+df_plot_avoid_low <- df_spot_amb_low |>
+  filter(Grp != "Other") |> 
+  filter(DataType == "Avoid_Attendances_Avg_low") |> 
+  mutate(AgeBand = factor(AgeBand, levels = c("0-18", "19-64", "65-74", "75+")))
+
+# Build explicit hierarchical nodes for Plotly`
+df_tree_av <- bind_rows(
+  df_plot_avoid_low |> 
+    group_by(AgeBand) |> 
+    summarise(Total_Attendances = sum(Total_Attendances), .groups = "drop") |> 
+    mutate(ids = as.character(AgeBand), parents = "", labels = as.character(AgeBand)),
+  df_plot_avoid_low |> 
+    group_by(AgeBand, Grp) |> 
+    summarise(Total_Attendances = sum(Total_Attendances), .groups = "drop") |> 
+    mutate(ids = paste(AgeBand, Grp, sep = " / "), 
+           parents = as.character(AgeBand), 
+           labels = as.character(Grp)),
+  df_plot_avoid_low |>
+    mutate(
+      ids = paste(AgeBand, Grp, ChiefCompLow, sep = " / "), 
+      parents = paste(AgeBand, Grp, sep = " / "), 
+      labels = as.character(ChiefCompLow)
+    )
+)  |> 
+  arrange(desc(Pct_Within_Grp))
+
+
+# Render interactive treemap
+plot_ly(
+  data = df_tree_av,
+  type = "treemap",
+  ids = ~ids,
+  labels = ~labels,
+  parents = ~parents,
+  values = ~Total_Attendances,
+  branchvalues = "total", 
+  sort = FALSE,
+  textinfo = "label+percent parent"
+) |> 
+  layout(
+    title = list(
+      text = paste0(
+        "<b>Average Weekly Avoidable Attendances by Chief Complaint (Last 6 Weeks to ", format(max(df_ambulance_clean$Week, na.rm = TRUE), "%d %b %Y"),
+        ")</b><br><sup>Top 5 primary drivers calculated independently for each age demographic</sup>"
+      ),
+      x = 0,
+      font = list(family = "Arial, sans-serif", size = 16, color = "#212529")
+    ),
+    margin = list(t = 40, b = 10, l = 10, r = 10)
+  )
+
+```
+
+### Estimated Savings in Cost
+
+```{r}
+
+#| echo: false
+#| warning: false
+
+lkp_ed_visit_cost <- 271.64
+
+lookup_grp <- my_org_lookup |>
+  select(Grp, Color) |>
+  distinct(Grp, .keep_all = TRUE)
+
+lookup_icb <- my_org_lookup |>
+  select(ICB_Name, Color) |>
+  distinct(ICB_Name, .keep_all = TRUE)
+
+total_color <- lookup_grp |>
+  filter(Grp == "Southwest") |>
+  pull(Color)
+total_color <- if (length(total_color) > 0 && !is.na(total_color[1])) total_color[1] else "#1f77b4"
+
+# Total
+df_overall <- summary_df_avoidable_amb |>
+  group_by(Week) |>
+  summarise(Avoid = sum(Attendances, na.rm = TRUE), .groups = "drop") |>
+  mutate(Cost_Saving = round(Avoid * lkp_ed_visit_cost, 0))
+
+# Age
+df_ageband <- summary_df_avoidable_amb |>
+  group_by(Week, AgeBand) |>
+  summarise(Avoid = sum(Attendances, na.rm = TRUE), .groups = "drop") |>
+  mutate(Cost_Saving = round(Avoid * lkp_ed_visit_cost, 0))
+
+# ICB
+df_stp <- summary_df_avoidable_amb |>
+  mutate(
+    Stp_full = Stp,
+    ICB = if_else(nchar(Stp) > 32, stringr::str_trunc(Stp, width = 32, side = "right", ellipsis = "..."), Stp)
+  ) |>
+  left_join(lookup_icb, by = c("Stp_full" = "ICB_Name")) |>
+  mutate(Color = if_else(is.na(Color), total_color, Color)) |>
+  group_by(Week, ICB, Color) |>
+  summarise(Avoid = sum(Attendances, na.rm = TRUE), .groups = "drop") |>
+  mutate(Cost_Saving = round(Avoid * lkp_ed_visit_cost, 0))
+
+# Trust
+df_org <- summary_df_avoidable_amb |>
+  left_join(lookup_grp, by = c("Trust" = "Grp")) |>
+  mutate(Color = if_else(is.na(Color), total_color, Color)) |>
+  group_by(Week, Trust, Color) |>
+  summarise(Avoid = sum(Attendances, na.rm = TRUE), .groups = "drop") |>
+  mutate(Cost_Saving = round(Avoid * lkp_ed_visit_cost, 0))
+
+# Site
+df_site <- summary_df_avoidable_amb |>
+  left_join(lookup_grp, by = c("Site" = "Grp")) |>
+  mutate(Color = if_else(is.na(Color), total_color, Color)) |>
+  group_by(Week, Site, Color) |>
+  summarise(Avoid = sum(Attendances, na.rm = TRUE), .groups = "drop") |>
+  mutate(Cost_Saving = round(Avoid * lkp_ed_visit_cost, 0))
+
+# Determine unique categories and lookup colours
+unique_agebands <- unique(df_ageband$AgeBand)
+n_agebands <- length(unique_agebands)
+
+stp_colors_df <- df_stp |>
+  distinct(ICB, Color)
+unique_stps <- stp_colors_df$ICB
+n_stps <- length(unique_stps)
+
+org_colors_df <- df_org |>
+  distinct(Trust, Color)
+unique_orgs <- org_colors_df$Trust
+n_orgs <- length(unique_orgs)
+
+site_colors_df <- df_site |>
+  distinct(Site, Color)
+unique_sites <- site_colors_df$Site
+n_sites <- length(unique_sites)
+
+age_fallback <- if (n_agebands > 0) grDevices::hcl.colors(n_agebands, palette = "Dark 3") else character(0)
+
+# Trace order: Total (1), AgeBand (n_agebands), ICB (n_stps), Trust (n_orgs), Site (n_sites), South West dotted ref (1)
+vis_overall <- c(TRUE,  rep(FALSE, n_agebands), rep(FALSE, n_stps), rep(FALSE, n_orgs), rep(FALSE, n_sites), FALSE)
+vis_ageband <- c(FALSE, rep(TRUE, n_agebands),  rep(FALSE, n_stps), rep(FALSE, n_orgs), rep(FALSE, n_sites), TRUE)
+vis_stp     <- c(FALSE, rep(FALSE, n_agebands), rep(TRUE, n_stps),  rep(FALSE, n_orgs), rep(FALSE, n_sites), TRUE)
+vis_org     <- c(FALSE, rep(FALSE, n_agebands), rep(FALSE, n_stps), rep(TRUE, n_orgs),  rep(FALSE, n_sites), TRUE)
+vis_site    <- c(FALSE, rep(FALSE, n_agebands), rep(FALSE, n_stps), rep(FALSE, n_orgs), rep(TRUE, n_sites),  TRUE)
+
+# Extract latest point annotation for "Total Only"
+latest_overall <- df_overall |>
+  filter(Week == max(Week, na.rm = TRUE))
+
+latest_overall_annotation <- list(
+  x = latest_overall$Week,
+  y = latest_overall$Cost_Saving,
+  text = paste0("<b>Total</b>: ", scales::dollar(latest_overall$Cost_Saving, prefix = "£")),
+  showarrow = TRUE,
+  arrowhead = 2,
+  arrowsize = 0.8,
+  ax = 30,
+  ay = -20,
+  font = list(size = 10),
+  bgcolor = "rgba(255, 255, 255, 0.85)",
+  bordercolor = total_color,
+  borderwidth = 1.5
+)
+
+# Extract latest points annotations for "AgeBand"
+latest_ageband <- df_ageband |>
+  group_by(AgeBand) |>
+  filter(Week == max(Week, na.rm = TRUE)) |>
+  ungroup()
+
+latest_ageband_annotations <- lapply(seq_len(nrow(latest_ageband)), function(i) {
+  row <- latest_ageband[i, ]
+  idx <- match(row$AgeBand, unique_agebands)
+  band_color <- if (exists("age_palette") && as.character(row$AgeBand) %in% names(age_palette)) {
+    unname(age_palette[as.character(row$AgeBand)])
+  } else if (!is.na(idx) && length(age_fallback) >= idx) {
+    age_fallback[idx]
+  } else {
+    "#cccccc"
+  }
+  list(
+    x = row$Week,
+    y = row$Cost_Saving,
+    text = paste0("<b>", row$AgeBand, "</b>: ", scales::dollar(row$Cost_Saving, prefix = "£")),
+    showarrow = TRUE,
+    arrowhead = 2,
+    arrowsize = 0.8,
+    ax = 30,
+    ay = -20,
+    font = list(size = 10),
+    bgcolor = "rgba(255, 255, 255, 0.85)",
+    bordercolor = band_color,
+    borderwidth = 1.5
+  )
+})
+
+# Build plot
+p <- plot_ly() |>
+  # Trace 1: Total
+  add_trace(
+    data = df_overall,
+    x = ~Week,
+    y = ~Cost_Saving,
+    type = "scatter",
+    mode = "lines+markers",
+    name = "Total",
+    marker = list(size = 6, color = total_color),
+    line = list(color = total_color),
+    visible = TRUE
+  )
+
+# Traces 2+: By AgeBand
+for (i in seq_along(unique_agebands)) {
+  band <- unique_agebands[i]
+  df_sub <- df_ageband |> filter(AgeBand == band)
+  band_color <- if (exists("age_palette") && as.character(band) %in% names(age_palette)) {
+    unname(age_palette[as.character(band)])
+  } else {
+    age_fallback[i]
+  }
+  
+  p <- p |>
+    add_trace(
+      data = df_sub,
+      x = ~Week,
+      y = ~Cost_Saving,
+      type = "scatter",
+      mode = "lines+markers",
+      name = band,
+      marker = list(size = 6, color = band_color),
+      line = list(color = band_color),
+      visible = FALSE
+    )
+}
+
+# Traces By STP
+for (i in seq_along(unique_stps)) {
+  stp_item <- unique_stps[i]
+  stp_color <- stp_colors_df$Color[i]
+  df_sub <- df_stp |> filter(ICB == stp_item)
+  
+  p <- p |>
+    add_trace(
+      data = df_sub,
+      x = ~Week,
+      y = ~Cost_Saving,
+      type = "scatter",
+      mode = "lines+markers",
+      name = stp_item,
+      line = list(color = stp_color),
+      marker = list(size = 6, color = stp_color),
+      visible = FALSE
+    )
+}
+
+# Traces By Organisation
+for (i in seq_along(unique_orgs)) {
+  org <- unique_orgs[i]
+  org_color <- org_colors_df$Color[i]
+  df_sub <- df_org |> filter(Trust == org)
+  
+  p <- p |>
+    add_trace(
+      data = df_sub,
+      x = ~Week,
+      y = ~Cost_Saving,
+      type = "scatter",
+      mode = "lines+markers",
+      name = org,
+      line = list(color = org_color),
+      marker = list(size = 6, color = org_color),
+      visible = FALSE
+    )
+}
+
+# Traces By Site
+for (i in seq_along(unique_sites)) {
+  site <- unique_sites[i]
+  site_color <- site_colors_df$Color[i]
+  df_sub <- df_site |> filter(Site == site)
+  
+  p <- p |>
+    add_trace(
+      data = df_sub,
+      x = ~Week,
+      y = ~Cost_Saving,
+      type = "scatter",
+      mode = "lines+markers",
+      name = site,
+      line = list(color = site_color),
+      marker = list(size = 6, color = site_color),
+      visible = FALSE
+    )
+}
+
+# Dotted South West reference trace for non-Total views
+p <- p |>
+  add_trace(
+    data = df_overall,
+    x = ~Week,
+    y = ~Cost_Saving,
+    type = "scatter",
+    mode = "lines",
+    name = "South West",
+    line = list(color = total_color, dash = "dot", width = 2),
+    visible = FALSE
+  )
+
+# Apply Layout & Updatemenus
+p |>
+  layout(
+    title = list(text = "Estimated Cost of Avoidable ED Attendances (£)"),
+    yaxis = list(
+      title = list(text = "Estimated Cost (£)"),
+      tickprefix = "£"
+    ),
+    xaxis = list(
+      title = "Week",
+      range = if (exists("start_date") && exists("end_date")) list(start_date, end_date) else NULL,
+      rangeslider = list(visible = TRUE),
+      rangeselector = list(
+        x = 0.75,
+        y = 1.1,
+        xanchor = "right",
+        yanchor = "top",
+        buttons = list(
+          list(count = 14, label = "Last 14 Days", step = "day", stepmode = "backward"),
+          list(count = 30, label = "Last 30 Days", step = "day", stepmode = "backward"),
+          list(count = 90, label = "Last 90 Days", step = "day", stepmode = "backward"),
+          list(step = "all", label = "All")
+        )
+      )
+    ),
+    updatemenus = list(
+      list(
+        type = "dropdown",
+        direction = "down",
+        x = -0.05,
+        y = 1.25,
+        xanchor = "left",
+        yanchor = "top",
+        buttons = list(
+          list(
+            method = "update",
+            args = list(
+              list(visible = vis_overall),
+              list(annotations = list(latest_overall_annotation))
+            ),
+            label = "View: Total Only"
+          ),
+          list(
+            method = "update",
+            args = list(
+              list(visible = vis_ageband),
+              list(annotations = latest_ageband_annotations)
+            ),
+            label = "View: By AgeBand"
+          ),
+          list(
+            method = "update",
+            args = list(
+              list(visible = vis_stp),
+              list(annotations = list())
+            ),
+            label = "View: By ICB"
+          ),
+          list(
+            method = "update",
+            args = list(
+              list(visible = vis_org),
+              list(annotations = list())
+            ),
+            label = "View: By Trust"
+          ),
+          list(
+            method = "update",
+            args = list(
+              list(visible = vis_site),
+              list(annotations = list())
+            ),
+            label = "View: By Site"
+          )
+        )
+      )
+    ),
+    shapes = list(
+      list(
+        type = "line",
+        x0 = "2026-09-01",
+        x1 = "2026-09-01",
+        y0 = 0,
+        y1 = 1,
+        yref = "paper",
+        line = list(color = "#d9534f", width = 2, dash = "dash")
+      )
+    ),
+    annotations = list(latest_overall_annotation)
+  )
+
+
+```
+
+<small>*The estimated cost per Type 1 ED visit is based on a baseline average of £271.64. Further details are available under 'Data Context & Definitions' sourced from The King's Fund.*</small>
+
+:::
+
+## Cat 2 Response Times
+
+Response Times Vs Average Handovers
+
+::: {.panel-tabset .nav-pills}
+
+### Cat 2 Region
+
+```{r}
+
+df_ads_email |>
+  filter(AreaOrHospital == "All SWASFT Areas") |>
+  mutate(Week = closest_future_sunday(DateOfCall)) |>
+  filter(Week >= min(df_triage_handover_clean$Week)) |> 
+  group_by(Week) |>
+  summarise(AvgResponseDurationMins = mean(PerformanceCategory2MeanResponseDurationMins, na.rm = TRUE), .groups = "drop") |> 
+  
+  left_join(p2_spot |> filter(Level == "SW") |> select(Week, AverageHandoverDelay), by = join_by(Week)) |> 
+  
+  plot_ly(x = ~Week, y = ~AverageHandoverDelay, type = "scatter", mode = "lines+markers", name = "Avg Handover Delays") |>
+  add_trace(x = ~Week, y = ~AvgResponseDurationMins,  type = "scatter", mode = "lines+markers", name = "Cat 2 Response Duration") |>
+  layout(
+    title = "Average Category 2 Response & Average Handovers by Week",
+    xaxis = list(title = "Week"),
+    yaxis = list(title = "Average Minutes")
+  )
+
+```
+
+### Cat 2 ICB Level
+
+```{r}
+#| fig-height: 8
+#| fig-width: 10
+#| fig-align: "center"
+
+# South West
+df1_0 <- p2_spot |>
+  filter(Level == "SW") |>
+  filter(Week >= min(df_triage_handover_clean$Week)) |> 
+  group_by(Week) |>
+  summarise(AverageHandoverDelay = mean(AverageHandoverDelay, na.rm = TRUE), .groups = "drop")
+
+# System Level
+df1 <- p2_spot |>
+  filter(Level == "Trust") |>
+  filter(Week >= min(df_triage_handover_clean$Week)) |> 
+  left_join(my_org_lookup, by = join_by(Grp)) |> 
+  group_by(Week, System = AreaOrHospital) |>
+  summarise(AverageHandoverDelay = mean(AverageHandoverDelay, na.rm = TRUE), .groups = "drop")
+
+# South West
+df2_0 <- df_ads_email |>
+  filter(AreaOrHospital == "All SWASFT Areas") |>
+  mutate(Week = closest_future_sunday(DateOfCall)) |>
+  filter(Week >= min(df_triage_handover_clean$Week)) |> 
+  group_by(Week) |>
+  summarise(AvgResponseDurationMins = mean(PerformanceCategory2MeanResponseDurationMins, na.rm = TRUE), .groups = "drop") 
+
+# System Level
+df2 <- df_ads_email |>
+  filter(!is.na(System)) |> 
+  filter(System != "#N/A") |> 
+  mutate(Week = closest_future_sunday(DateOfCall)) |>
+  filter(Week >= min(df_triage_handover_clean$Week)) |> 
+  group_by(Week, System) |>
+  summarise(AvgResponseDurationMins = mean(PerformanceCategory2MeanResponseDurationMins, na.rm = TRUE), .groups = "drop")
+
+df3 <- df1 |> 
+  left_join(df2, by = join_by(Week, System)) |> 
+  filter(!is.na(System))
+
+# Generate all Trust graphs
+trusts <- sort(unique(df3$System))
+
+plots <- lapply(trusts, function(trust) {
+  plot_cat_system(trust, data = df3)
+})
+
+names(plots) <- trusts
+
+# Display all graphs in Quarto HTML
+htmltools::tagList(
+  lapply(trusts, function(trust) {
+
+    htmltools::tagList(
+      htmltools::tags$h3(trust),
+      plots[[trust]],
+      htmltools::tags$br()
+    )
+
+  })
+)
+
+```
+
+:::
+
+## Handover vs Arrivals
+
+::: {.panel-tabset .nav-pills}
+
+### [ Spot Week ] Triage-Handover by Trust
+
+*This chart compares ambulance handover performance with the proportion of ambulance arrivals assessed within 15 minutes. Each point represents an NHS Trust. The dashed lines indicate performance thresholds, dividing the chart into four quadrants. Performance improves towards the top-left, where fewer handovers exceed 45 minutes and more arrivals are assessed within 15 minutes. Colours indicate the performance category.*
+
+```{r}
+#| fig-height: 8
+#| fig-width: 10
+#| fig-align: "center"
+
+my_max_wk <- max(df_triage_handover_clean$Week)
+
+dft <- df_triage_handover_clean |> 
+  filter(Week == my_max_wk) |> 
+  group_by(Week, OrgCode) |> 
+  summarise(pct_under_15 = (sum(Under15Mins) / sum(Handovers)) * 100) 
+
+# Prepare data
+df_plot <- p2_spot |>
+  filter(Week == my_max_wk) |>
+  filter(Level == "Trust") |>
+  select(Week, OrgCode, Grp, Arrivals, PctOver45Mins) |>
+  left_join(dft, by = join_by(Week, OrgCode)) |>
+  left_join(trust_short_lookup)
+
+# Calculate thresholds
+x_thresh <- median(df_plot$PctOver45Mins, na.rm = TRUE)
+y_thresh <- median(df_plot$pct_under_15, na.rm = TRUE)
+
+# Assign performance categories
+df_plot <- df_plot |>
+  mutate(
+    Performance = case_when(
+      PctOver45Mins <= x_thresh & pct_under_15 >= y_thresh ~ "Both good",
+      PctOver45Mins > x_thresh & pct_under_15 >= y_thresh ~ "Assessment good",
+      PctOver45Mins <= x_thresh & pct_under_15 < y_thresh ~ "Handover good",
+      TRUE ~ "Both poor"
+    )
+  )
+
+# Plot
+ggplot(df_plot, aes(x = PctOver45Mins, y = pct_under_15, label = short_name)) +
+  geom_point(aes(colour = Performance), size = 5) +
+  geom_text_repel(size = 3.5, box.padding = 0.5) +
+  geom_vline(xintercept = x_thresh, linetype = "dashed", colour = "grey40", linewidth = 0.8) +
+  geom_hline(yintercept = y_thresh, linetype = "dashed", colour = "grey40", linewidth = 0.8) +
+  scale_x_continuous(limits = c(0, 100), labels = function(x) paste0(x, "%")) +
+  scale_y_continuous(limits = c(0, 100), labels = function(x) paste0(x, "%")) +
+  scale_colour_manual(
+    values = c(
+      "Both good" = "#2E7D32",
+      "Assessment good" = "#1976D2",
+      "Handover good" = "#F9A825",
+      "Both poor" = "#C62828"
+    )
+  ) +
+  labs(
+    title = "Trusts by Assessment and Handover Performance", 
+    subtitle = paste0("Spot week : ", format(my_max_wk, "%d-%b-%Y")),
+    x = "% of ambulance handovers over 45 mins",
+    y = "% of ambulance arrivals assessed within 15 mins",
+    colour = "Performance"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "bottom",
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 12),
+    axis.title = element_text(size = 10),
+    panel.grid.minor = element_blank()
+  )
+
+```
+
+
+```{r}
+
+# Trust Table View
+
+my_max_wk <- max(df_triage_handover_clean$Week)
+
+dft <- df_triage_handover_clean |> 
+  filter(Week == my_max_wk) |> 
+  group_by(Week, OrgCode) |> 
+  summarise(pct_under_15 = (sum(Under15Mins) / sum(Handovers)) * 100) 
+
+# Prepare data
+df_plot <- p2_spot |>
+  filter(Week == my_max_wk) |>
+  filter(Level == "Trust") |>
+  select(Week, OrgCode, Grp, Arrivals, PctOver45Mins) |>
+  left_join(dft, by = join_by(Week, OrgCode)) |>
+  mutate(short_name = str_sub(Grp, 1, 12)) |> 
+  mutate(Week = format(Week, "%d-%b-%Y")) |> 
+  mutate(PctOver45Mins = paste0(round(PctOver45Mins, 1), " %")) |> 
+  mutate(pct_under_15 = paste0(round(pct_under_15, 1), " %")) |> 
+  clean_names("upper_camel")
+
+knitr::kable(df_plot, align = "c")
+
+```
+
+
+### [ Trend ] Triage-Handover Trusts
+```{r}
+
+dft <- df_triage_handover_clean |> 
+  group_by(Week, OrgCode) |> 
+  summarise(pct_under_15 = (sum(Under15Mins) / sum(Handovers)) * 100) 
+
+# Prepare data
+df_plot <- p2_spot |>
+  filter(Week >= min(dft$Week)) |> 
+  filter(Level == "Trust") |>
+  select(Week, OrgCode, Grp, Arrivals, PctOver45Mins) |>
+  left_join(dft, by = join_by(Week, OrgCode)) |>
+  mutate(short_name = str_sub(Grp, 1, 12))
+
+
+# Generate all Trust graphs
+trusts <- sort(unique(df_plot$Grp))
+
+plots <- lapply(trusts, function(trust) {
+  plot_trust(trust, data = df_plot)
+})
+
+names(plots) <- trusts
+
+# Display all graphs in Quarto HTML
+htmltools::tagList(
+  lapply(trusts, function(trust) {
+
+    htmltools::tagList(
+      htmltools::tags$h3(trust),
+      plots[[trust]],
+      htmltools::tags$br()
+    )
+
+  })
+)
+
+```
+
+### [ Spot Week ] Triage-Handover by Site
+
+*This chart compares ambulance handover performance with the proportion of ambulance arrivals assessed within 15 minutes. Each point represents an NHS Site. The dashed lines indicate performance thresholds, dividing the chart into four quadrants. Performance improves towards the top-left, where fewer handovers exceed 45 minutes and more arrivals are assessed within 15 minutes. Colours indicate the performance category.* 
+
+```{r}
+#| fig-height: 8
+#| fig-width: 10
+#| fig-align: "center"
+
+my_max_wk <- max(df_triage_handover_clean$Week)
+
+dft <- df_triage_handover_clean |> 
+  filter(Week == my_max_wk) |> 
+  group_by(Week, Site =  Organisation_Name) |> 
+  summarise(pct_under_15 = (sum(Under15Mins) / sum(Handovers)) * 100)
+
+# Prepare data
+df_plot <- p2_spot |>
+  filter(Week == my_max_wk) |>
+  filter(Level == "Site") |>
+  select(Week, OrgCode, Site = Grp, Arrivals, PctOver45Mins) |>
+  left_join(dft, by = join_by(Week, Site)) |> 
+  left_join(my_org_lookup, by = c("Site" = "Grp")) |> 
+  mutate(short_name = Site)
+
+# Calculate thresholds
+x_thresh <- median(df_plot$PctOver45Mins, na.rm = TRUE)
+y_thresh <- median(df_plot$pct_under_15, na.rm = TRUE)
+
+# Assign performance categories
+df_plot <- df_plot |>
+  mutate(
+    Performance = case_when(
+      PctOver45Mins <= x_thresh & pct_under_15 >= y_thresh ~ "Both good",
+      PctOver45Mins > x_thresh & pct_under_15 >= y_thresh ~ "Assessment good",
+      PctOver45Mins <= x_thresh & pct_under_15 < y_thresh ~ "Handover good",
+      TRUE ~ "Both poor"
+    )
+  )
+
+# Plot
+ggplot(df_plot, aes(x = PctOver45Mins, y = pct_under_15, label = short_name)) +
+  geom_point(aes(colour = Performance), size = 5) +
+  geom_text_repel(size = 3.5, box.padding = 0.5) +
+  geom_vline(xintercept = x_thresh, linetype = "dashed", colour = "grey40", linewidth = 0.8) +
+  geom_hline(yintercept = y_thresh, linetype = "dashed", colour = "grey40", linewidth = 0.8) +
+  scale_x_continuous(limits = c(0, 100), labels = function(x) paste0(x, "%")) +
+  scale_y_continuous(limits = c(0, 100), labels = function(x) paste0(x, "%")) +
+  scale_colour_manual(
+    values = c(
+      "Both good" = "#2E7D32",
+      "Assessment good" = "#1976D2",
+      "Handover good" = "#F9A825",
+      "Both poor" = "#C62828"
+    )
+  ) +
+  labs(
+    title = "Sites by Assessment and Handover Performance", 
+    subtitle = paste0("Spot week : ", format(my_max_wk, "%d-%b-%Y")),
+    x = "% of ambulance handovers over 45 mins",
+    y = "% of ambulance arrivals assessed within 15 mins",
+    colour = "Performance"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "bottom",
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 12),
+    axis.title = element_text(size = 10),
+    panel.grid.minor = element_blank()
+  )
+
+```
+
+```{r}
+
+# Trust Table View
+
+my_max_wk <- max(df_triage_handover_clean$Week)
+
+dft <- df_triage_handover_clean |> 
+  filter(Week == my_max_wk) |> 
+  group_by(Week, Site =  Organisation_Name) |> 
+  summarise(pct_under_15 = (sum(Under15Mins) / sum(Handovers)) * 100)
+
+# Prepare data
+df_plot <- p2_spot |>
+  filter(Week == my_max_wk) |>
+  filter(Level == "Site") |>
+  select(Week, Site = Grp, Arrivals, PctOver45Mins) |>
+  left_join(dft, by = join_by(Week, Site)) |> 
+  mutate(short_name = Site) |> 
+  mutate(Week = format(Week, "%d-%b-%Y")) |> 
+  mutate(PctOver45Mins = paste0(round(PctOver45Mins, 1), " %")) |> 
+  mutate(pct_under_15 = paste0(round(pct_under_15, 1), " %")) |> 
+  clean_names("upper_camel")
+
+knitr::kable(df_plot, align = "c")
+
+```
+
+:::
+
+
+::: {.callout-note collapse="true" style="background-color: #f0fff4; border-left-color: green;"}
+### View Data Sources
+
+[Ambulance Service Response Times](https://tabanalytics.data.england.nhs.uk/#/views/AmbulancePerformanceDashboard/ResponseTimes?:iid=1)
+
+[Ambulance Service Calls](https://tabanalytics.data.england.nhs.uk/#/views/AmbulancePerformanceDashboard/Calls?:iid=2)
+
+[Ambulance Service Incident Outcomes (See & Treat/ Hear & Treat)](https://tabanalytics.data.england.nhs.uk/#/views/AmbulancePerformanceDashboard/IncidentOutcomes?:iid=2)
+
+<small>Source: NHS England South West Insights & Intelligence Team. Data updated weekly.</small>
+:::
+
+> Contact\
+> [**Euan Ives**](mailto:euan.ives@nhs.net)\
+>
+> South West Intelligence and Insights NHS England\
+> NHS England South West\
+>
+> *Version 1*
+
+::: footer
+<img src="C:/Users/euan.ives/Desktop/R Stuff/www/footer.png" alt="Footer Image"/>
+:::
